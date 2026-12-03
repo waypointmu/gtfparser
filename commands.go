@@ -18,7 +18,7 @@ var builtinCmds = map[string]cmdFunc{}
 func init() {
 	for k, v := range map[string]cmdFunc{
 		"set":    cmdSet,
-		"setenv": cmdSet,
+		"setenv": cmdSetenv,
 		"let":    cmdLet,
 		"unset":  cmdUnset,
 		"test":   cmdTest,
@@ -56,7 +56,7 @@ func cmdSend(in *Interp, args string) Value {
 		}
 		break
 	}
-	return Bool(in.Host.Send(world, args))
+	return Bool(in.sendTo(world, args))
 }
 
 func splitFirst(s string) (string, string) { return firstWord(s) }
@@ -163,6 +163,32 @@ func cmdSet(in *Interp, args string) Value {
 		return Int(0)
 	}
 	return Bool(in.setGlobal(name, Str(val)))
+}
+
+// cmdSetenv is /setenv: /set that also exports the variable, so commands
+// run by /sh, /quote ! and the like see it in their environment (tf's
+// command_set with exportflag).
+func cmdSetenv(in *Interp, args string) Value {
+	if strings.TrimSpace(args) == "" {
+		return Int(0)
+	}
+	name, val, kind := in.setArgs("SETENV", args)
+	switch kind {
+	case -1:
+		return Int(0)
+	case 0:
+		if v, ok := in.globals[name]; ok {
+			in.echo("% " + name + "=" + v.String())
+			return Int(1)
+		}
+		in.echo("% " + name + " not set globally")
+		return Int(0)
+	}
+	if !in.setGlobal(name, Str(val)) {
+		return Int(0)
+	}
+	in.exported[name] = true
+	return Int(1)
 }
 
 func cmdLet(in *Interp, args string) Value {

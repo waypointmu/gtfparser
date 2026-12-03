@@ -227,7 +227,7 @@ func (in *Interp) sendLine(line string) Value {
 			return Int(1)
 		}
 	}
-	if !in.Host.Send("", line) {
+	if !in.sendTo("", line) {
 		in.warn("Not connected.")
 		return Int(0)
 	}

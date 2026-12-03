@@ -1,7 +1,9 @@
 package gtfparser
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"sort"
 	"strings"
 )
@@ -118,7 +120,21 @@ func cmdSh(in *Interp, args string) Value {
 			in.echo(l)
 		}
 	}
-	return Bool(err == nil)
+	return Int(int64(shellStatus(in, err)))
+}
+
+// shellStatus is tf's shell_status: the command's exit status, -1 when it did
+// not exit normally (a signal) or could not be run (tf prints the error).
+func shellStatus(in *Interp, err error) int {
+	if err == nil {
+		return 0
+	}
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return ee.ExitCode() // -1 when a signal ended it
+	}
+	in.warn("%v", err)
+	return -1
 }
 
 // /lcd [dir]: change (or show) the working directory.

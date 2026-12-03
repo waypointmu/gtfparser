@@ -325,7 +325,9 @@ func fnTfread(in *Interp, a []Value) (Value, error) {
 		if !found {
 			return Int(-1), nil
 		}
-		if std == 'i' {
+		// "i" is tfin: the left side of a %| pipe while one runs (what
+		// textutil's /head, /wc, /copyio and the rest read), else the keyboard
+		if std == 'i' && !in.tfinPiped {
 			in.warn("keyboard can only be read from a command line command.")
 			return Int(-1), nil
 		}
@@ -364,7 +366,7 @@ func fnTfreadable(in *Interp, a []Value) (Value, error) {
 		return Int(1), nil
 	}
 	if std == 'i' {
-		return Int(0), nil
+		return Bool(in.tfinPiped), nil // a pipe's lines are all there; the keyboard never is
 	}
 	if st.cmd != nil && !st.eof && st.r.Buffered() == 0 {
 		return Int(0), nil

@@ -223,6 +223,19 @@ func cmdQuote(in *Interp, args string) Value {
 		in.noExp = false
 		lines = captureLines(in, body)
 		in.noExp = old
+	case '#':
+		// the lines /recall would print for the rest of the arguments (tf's
+		// P_QRECALL: do_recall with its output sent to the quote's queue);
+		// /quote fails when the recall does
+		old := in.Host
+		ch := &captureHost{Host: old}
+		in.Host = ch
+		r := cmdRecall(in, args[i+1:])
+		in.Host = old
+		if !r.Truth() {
+			return Int(0)
+		}
+		lines = ch.lines
 	}
 	p.Lines = lines
 	if sync {
@@ -249,13 +262,16 @@ func captureLines(in *Interp, cmd string) []string {
 
 func (in *Interp) quoteLine(p *Proc, l string) {
 	text := p.Pre + l + p.Suf
+	if in.varOn("qecho") { // tf's do_quote: %qprefix and the line, in %qecho_attr
+		in.echoStyled(in.globals["qprefix"].String()+text, "qecho_attr")
+	}
 	switch p.Disp {
 	case 'e':
 		in.echo(text)
 	case 'x':
 		in.Exec(text) // a quoted line runs like a typed one: no macro substitution
 	default:
-		in.Host.Send(p.World, text)
+		in.sendTo(p.World, text)
 	}
 }
 
@@ -265,7 +281,7 @@ func (in *Interp) RunDue() {
 	for {
 		var due *Proc
 		for _, p := range in.procs {
-			if !p.OnPromp && !p.Next.After(now) && (due == nil || p.Next.Before(due.Next)) {
+			if !in.onPrompt(p) && !p.Next.After(now) && (due == nil || p.Next.Before(due.Next)) {
 				due = p
 			}
 		}
@@ -314,11 +330,20 @@ func (in *Interp) stepProc(p *Proc) {
 }
 
 // Prompt runs the processes waiting for a prompt (-P).
-func (in *Interp) Prompt() {
+func (in *Interp) Prompt() { in.promptFrom("") }
+
+// promptFrom is tf's runall(1, world): a prompt arrived from world, so each
+// process waiting for a prompt takes one step, except one bound to another
+// world ("" matches every world).
+func (in *Interp) promptFrom(world string) {
 	for _, p := range append([]*Proc(nil), in.procs...) {
-		if p.OnPromp {
-			in.stepProc(p)
+		if !in.onPrompt(p) {
+			continue
 		}
+		if p.World != "" && world != "" && !strings.EqualFold(p.World, world) {
+			continue
+		}
+		in.stepProc(p)
 	}
 }
 
@@ -327,7 +352,7 @@ func (in *Interp) NextDue() (time.Time, bool) {
 	var best time.Time
 	ok := false
 	for _, p := range in.procs {
-		if p.OnPromp {
+		if in.onPrompt(p) {
 			continue
 		}
 		if !ok || p.Next.Before(best) {

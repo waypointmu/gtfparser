@@ -672,7 +672,12 @@ func (in *Interp) SetPrompt(world, text string) {
 		h.SetPrompt(world, text)
 	}
 	in.notify("prompt", world, text)
-	in.Prompt() // run processes waiting for a prompt (/repeat -P, /quote -P)
+	// A prompt arrived: run the processes waiting for one (/repeat -P, /quote
+	// -P), as tf's handle_prompt does. Clearing the prompt (a client does that
+	// for every complete line) is not a prompt and runs nothing.
+	if text != "" {
+		in.promptFrom(world)
+	}
 }
 
 func (in *Interp) haveCurrentWorld() (string, bool) {

@@ -834,7 +834,7 @@ func (in *Interp) runMatch(m *Macro, text string, caps []int, rq *matchReq) int 
 				if hook {
 					hn, label = hookTable[rq.hook].Name, " HOOK"
 				}
-				in.Host.Echo(strings.Repeat(in.globals["mprefix"].String(), in.depth+ms.matchDepth) + hn + label + ": /" + mr.Name + " " + text)
+				in.echoStyled(strings.Repeat(in.globals["mprefix"].String(), in.depth+ms.matchDepth)+hn+label+": /"+mr.Name+" "+text, "mecho_attr")
 			}
 			if m.Body != "" {
 				in.observe0(EvRun, m, rq, text, nil)

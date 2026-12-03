@@ -1,6 +1,9 @@
 package gtfparser
 
-import "strings"
+import (
+	"sort"
+	"strings"
+)
 
 // CmdFunc implements a builtin command. args is the text after the command
 // name (already substituted, unless the line was a top-level one).
@@ -74,6 +77,20 @@ func (in *Interp) DisableFunction(name string) { in.disabled[name+"()"] = true }
 func (in *Interp) Command(name string) (CmdFunc, bool) {
 	f, ok := in.cmds[strings.ToLower(name)]
 	return f, ok
+}
+
+// CommandNames returns the name (without the slash, lower case, sorted) of
+// every builtin command this interpreter has: tf's, including the ones only
+// stubbed out (Placeholders), and those the client added with RegisterCommand.
+// A disabled command is still listed: /name exists and says it is disabled.
+// Macros are not commands and are not listed.
+func (in *Interp) CommandNames() []string {
+	out := make([]string, 0, len(in.cmds))
+	for n := range in.cmds {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // Function returns the current implementation of name().

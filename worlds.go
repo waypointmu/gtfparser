@@ -835,6 +835,9 @@ func cmdConnect(in *Interp, args string) Value {
 	}
 	var err error
 	if ch, ok := in.Host.(ConnectHost); ok {
+		if in.varOn("quiet") { // %quiet on makes every /connect quiet, as -q does (tf's quietflag)
+			co.Quiet = true
+		}
 		err = ch.ConnectWith(w.Name, co)
 	} else if co != (ConnectOptions{}) {
 		return in.unsupported("/connect options")

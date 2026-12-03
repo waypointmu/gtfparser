@@ -68,7 +68,7 @@ func init() {
 			if strings.Contains(str(a, 2), "h") && in.flag("hook") && in.FireHookArgs("SEND", str(a, 0)).Count > 0 {
 				return Int(1), nil
 			}
-			if !in.Host.Send(str(a, 1), str(a, 0)) {
+			if !in.sendTo(str(a, 1), str(a, 0)) {
 				in.warn("Not connected.")
 				return Int(0), nil
 			}

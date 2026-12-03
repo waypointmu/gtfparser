@@ -1,6 +1,9 @@
 package gtfparser
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // Op is a privileged operation scripts may attempt.
 type Op int
@@ -83,7 +86,8 @@ func cmdRestrict(in *Interp, args string) Value {
 		return Int(int64(r))
 	}
 	for i, n := range restrictNames {
-		if strings.EqualFold(w, n) {
+		// tf's enum2int takes a level by name or by number (0 none .. 3 world)
+		if strings.EqualFold(w, n) || w == strconv.Itoa(i) {
 			if len(in.origStack) > 0 {
 				// code running under an origin raises its own origins' levels,
 				// never the global one (see origin.go)
@@ -101,6 +105,6 @@ func cmdRestrict(in *Interp, args string) Value {
 			return Int(int64(i))
 		}
 	}
-	in.warn("/restrict: invalid level %q (NONE, SHELL, FILE or WORLD)", w)
+	in.warn("/restrict: invalid level %q (NONE (0), SHELL (1), FILE (2) or WORLD (3))", w)
 	return Int(0)
 }

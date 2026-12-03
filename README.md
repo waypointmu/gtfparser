@@ -191,7 +191,7 @@ changing the engine.
 Copyright (C) 2026 Rick Bird. Licensed under the **GNU General Public License, version 3 or later**
 (see [LICENSE](LICENSE)). SPDX: `GPL-3.0-or-later`.
 
-GoTinyFugue is inspired by, and designed to be compatible with, **TinyFugue** by Ken Keys.
+GoTinyFugue is inspired by, and designed to be compatible with, **TinyFugue**.
 The engine does not contain TinyFugue's library:
 its tests compare behavior against a real TinyFugue build and its standard library (`TFREF_DIR`,
 `GTF_TF_LIB`), and clients that want the library ship it themselves. The regexp engine in `pcre/` follows

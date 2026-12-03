@@ -58,6 +58,7 @@ type Interp struct {
 	streams                 map[string]*stream
 	nextFd                  int
 	tfin                    []string
+	tfinPiped               bool // tfin is the output of the left side of a %| pipe, not the keyboard
 	pendingArgs             []string
 	templates               map[string]*template
 	stmtCache               map[string]*compiled
@@ -934,11 +935,11 @@ func (in *Interp) execStmts(stmts []string) Value {
 		}
 		in.lastRet = res
 		if fed {
-			in.tfin, fed = nil, false // what the left side of a pipe wrote lives only while its right side runs
+			in.tfin, in.tfinPiped, fed = nil, false, false // what the left side of a pipe wrote lives only while its right side runs
 		}
 		if pipeHost != nil {
 			in.Host = pipeHost.Host
-			in.tfin, fed = pipeHost.lines, true
+			in.tfin, in.tfinPiped, fed = pipeHost.lines, true, true
 		}
 	}
 	return res
@@ -1445,6 +1446,12 @@ func (in *Interp) enter() func() {
 		in.nest--
 		if in.nest == 0 && (in.ctl == ctlExit || in.ctl == ctlReturn) {
 			in.ctl = ctlNone
+		}
+		// tf runs every command line in a scope of its own (prog_run's
+		// pushvarscope), so a /let typed at top level lasts only until the
+		// line ends: it never hides a global for later lines.
+		if in.nest == 0 && in.fr != nil && in.fr.parent == nil && len(in.fr.vars) > 0 {
+			clear(in.fr.vars)
 		}
 	}
 }
