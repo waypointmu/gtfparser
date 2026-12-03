@@ -102,6 +102,13 @@ start-up has finished: libraries, startup files and activation. `WORLD_READY` (a
 when a world has connected and its scripts are attached. Both are off until the client calls
 `in.EnableHookEvents("WPMU_BOOT_DONE", "WORLD_READY")`.
 
+Four window events serve a WaypointMU client's panels. `PANEL_FOCUS` (args: panel, previous)
+fires when keyboard focus moves to a panel (`world` names the world's own input); `PANEL_OPEN` and
+`PANEL_CLOSE` (args: panel, by) fire when a panel is opened or shown, closed or hidden, with `by`
+either `user` or `script`; `PANEL_ATTENTION` (args: panel, level) fires when a panel asks for
+attention instead of taking focus. They are off until the client calls
+`in.EnableHookEvents("PANEL_FOCUS", "PANEL_OPEN", "PANEL_CLOSE", "PANEL_ATTENTION")`.
+
 `HookEvents()` returns the table (with `Doc` and `Args`) programmatically.
 `/def -hBACKGROUND` is accepted as a name for BGTRIG.
 

@@ -9,6 +9,15 @@ mid-task.
 Format: `## vX.Y.Z (date) — summary`, then `Added` / `Changed` / `Fixed` /
 `Breaking` (and what a client must do).
 
+## v0.0.17 (2026-12-03) — panel hook events for WaypointMU clients
+
+### core: optional hook events PANEL_FOCUS, PANEL_OPEN, PANEL_CLOSE and PANEL_ATTENTION
+Four optional hook events for the window system (waypointmu docs/design/19, section 7.5), off until
+the client calls `EnableHookEvents`: `PANEL_FOCUS` (args: panel, previous), `PANEL_OPEN` and
+`PANEL_CLOSE` (args: panel, by — `user` or `script`), `PANEL_ATTENTION` (args: panel, level).
+`hookTable` entries (alphabetical, after OPTION102), documented in `docs/engine/hooks.md`, tested by
+`TestPanelHooksOptional`. TF's own hook list is unchanged for clients that do not enable them.
+
 ## v0.0.16 (2026-12-03) — start-up hook events for WaypointMU clients
 
 ### core: optional hook events WPMU_BOOT_DONE and WORLD_READY

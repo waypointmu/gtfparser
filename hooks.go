@@ -114,6 +114,10 @@ var hookTable = []HookEventInfo{
 	{Name: "NOMACRO", Args: "name", Doc: "A command/macro name was not found. Default message: '<name>: no such command or macro' (error style).",
 		msg: func(a []string) string { return "!" + arg(a, 0) + ": no such command or macro" }},
 	{Name: "OPTION102", Optional: true, Args: "text", Doc: "Telnet option 102 subnegotiation (optional event)."},
+	{Name: "PANEL_ATTENTION", Optional: true, Args: "panel, level", Doc: "A panel asked for attention instead of taking focus (optional event, enabled by a WaypointMU client)."},
+	{Name: "PANEL_CLOSE", Optional: true, Args: "panel, by", Doc: "A panel was closed or hidden (by is user or script) (optional event, enabled by a WaypointMU client)."},
+	{Name: "PANEL_FOCUS", Optional: true, Args: "panel, previous", Doc: "Keyboard focus moved to a panel (optional event, enabled by a WaypointMU client)."},
+	{Name: "PANEL_OPEN", Optional: true, Args: "panel, by", Doc: "A panel was opened or shown (by is user or script) (optional event, enabled by a WaypointMU client)."},
 	{Name: "PENDING", Class: HookWorld, XSock: true, Args: "world [address]",
 		Doc: "Connection in progress. Default message: '% Hostname lookup for <world> in progress.' / '% Trying to connect to <world>: <address>.'",
 		msg: func(a []string) string {
