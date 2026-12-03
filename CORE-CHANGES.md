@@ -9,6 +9,36 @@ mid-task.
 Format: `## vX.Y.Z (date) — summary`, then `Added` / `Changed` / `Fixed` /
 `Breaking` (and what a client must do).
 
+## v0.0.15 (2026-12-03) — TF fixes found while writing the help, echo-off input never recorded
+
+### Added
+- `Interp.CommandNames()`: every builtin command (tf's, stubs included, and those a client
+  registered), sorted. For help-coverage tests; no reflection on the command table needed.
+- `Interp.PromptWait()`: `%prompt_wait` as a duration, for a client's unterminated-line timer.
+
+### Changed
+- **Echo off (security, departs from tf):** a line typed while the current world's server has echo
+  off (TELNET WILL ECHO) is never recorded: not in the keyboard history, not in `/recall -i`, not
+  in `/log -i`, not echoed by `%kecho` or `%secho`, and not `^old^new`-substituted. tf keeps it
+  gagged and logs it. `RecordInput`/`RecordInputAttr` record nothing while echo is off.
+- `SetPrompt(world, "")` (clearing the prompt) no longer runs prompt-driven processes; only a
+  prompt does, as tf's `handle_prompt`. A `-w` process waits for its own world's prompts.
+  **Clients:** keep calling `SetPrompt` with each prompt, including one equal to the last.
+- A `/let` at top level lasts until the outermost command line returns (tf's per-line scope); it
+  no longer hides a global afterwards.
+- `/sh` returns the exit status (tf's `shell_status`; -1 for a signal) instead of 1/0.
+
+### Fixed
+- `/setenv` exports the variable (`/sh`, `/quote !` see it). `/restrict` accepts levels by number.
+- `/quote #args` sends what `/recall args` shows; it produced nothing.
+- `tfread("i", var)` reads the `%|` pipe a command runs in (textutil's `/head`, `/wc`, `/copyio`);
+  `tfreadable("i")` is 1 there.
+- Special variables now read: `%quiet` (every `/connect` quiet, through `ConnectHost`), `%qecho`
+  with `%qprefix`/`%qecho_attr`, `%secho` with `%sprefix`/`%secho_attr` (script sends), `%mecho_attr`,
+  `%lpquote` (every process steps on prompts).
+- Clients must call `CheckWatch` for each game line after the triggers for `/watchdog` and
+  `/watchname` to work (unchanged API; the WaypointMU clients did not call it).
+
 ## v0.0.14 (2026-12-02) — shell escapes on Windows
 
 ### Fixed
