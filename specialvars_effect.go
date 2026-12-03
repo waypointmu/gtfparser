@@ -40,10 +40,11 @@ func (in *Interp) echoStyled(text, attrVar string) {
 // is on (tf's runall: promptable = lpquote || ptime == PTIME_PROMPT).
 func (in *Interp) onPrompt(p *Proc) bool { return p.OnPromp || in.varOn("lpquote") }
 
-// sechoLine is %secho: show a line about to be sent to a world, after
-// %sprefix, in %secho_attr (tf's handle_send echo).
-func (in *Interp) sechoLine(text string) {
-	if in.varOn("secho") {
+// sechoLine is %secho: show a line sent to world, after %sprefix, in
+// %secho_attr (tf's handle_send echo). Unlike tf, nothing is shown while the
+// world's server has echo off: that line is a password.
+func (in *Interp) sechoLine(world, text string) {
+	if in.varOn("secho") && in.LocalEcho(world) {
 		in.echoStyled(in.globals["sprefix"].String()+text, "secho_attr")
 	}
 }
@@ -54,6 +55,6 @@ func (in *Interp) sendTo(world, text string) bool {
 	if !in.Host.Send(world, text) {
 		return false
 	}
-	in.sechoLine(text)
+	in.sechoLine(world, text)
 	return true
 }

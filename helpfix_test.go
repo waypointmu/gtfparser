@@ -183,6 +183,13 @@ func TestQechoSecho(t *testing.T) {
 	if got := strings.Join(h.sent, "|"); got != "hello|bye" {
 		t.Fatalf("sent %q", got)
 	}
+	// a line sent while the server has echo off is a password: %secho does not show it
+	in.SetLocalEcho("", false)
+	h.out = nil
+	in.ExecFull("/send hunter2")
+	if len(h.out) != 0 || h.sent[len(h.sent)-1] != "hunter2" {
+		t.Fatalf("echo off: shown %q, sent %q", h.out, h.sent)
+	}
 }
 
 // %lpquote on makes every /quote and /repeat wait for prompts instead of
