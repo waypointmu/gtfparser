@@ -408,6 +408,12 @@ func (h *inputHist) sub(line string) (string, bool) {
 // ^old^new history substitution, %kecho, recording in the input history, then
 // execution (the line is what a user typed, so it is executed at %sub level).
 // It returns the line's result.
+//
+// A line typed while the current world's server has echo off (TELNET WILL
+// ECHO: a password is being typed) is never kept: it is not recorded in the
+// input history, not echoed by %kecho and not ^old^new-substituted. TF records
+// such a line (gagged) and logs it to /log -i; not keeping it is a deliberate
+// security departure.
 func (in *Interp) SubmitInput() Value {
 	in.PollVars()
 	s := in.ts()
@@ -415,6 +421,13 @@ func (in *Interp) SubmitInput() Value {
 	s.kb.text, s.kb.pos = "", 0
 	s.pending = false
 	s.kb.changed()
+	secret := !in.LocalEcho("")
+	if secret {
+		if in.globals["sub"].String() == "off" {
+			return in.Exec(line)
+		}
+		return in.ExecFull(line)
+	}
 	if strings.HasPrefix(line, "^") {
 		sub, ok := s.hist.sub(line)
 		if !ok {

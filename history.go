@@ -98,12 +98,18 @@ func (in *Interp) record(h *history, l HistLine) {
 // ---------------------------------------------------------------- exported feeding / reading
 
 // RecordInput records a line the user typed (TF's record_input): consecutive
-// duplicates are collapsed, and the input log (/log -i) gets the line.
-func (in *Interp) RecordInput(line string) { in.recordInput(HistLine{Text: line}, true) }
+// duplicates are collapsed, and the input log (/log -i) gets the line. While
+// the current world's server has echo off (a password is being typed) nothing
+// is recorded or logged. TF keeps such a line, gagged, and logs it; never
+// keeping it is a deliberate security departure.
+func (in *Interp) RecordInput(line string) { in.RecordInputAttr(line, "") }
 
-// RecordInputAttr is RecordInput for a line typed while echo was off (a
-// password): pass attrs "g" so /recall and the history keys skip it.
+// RecordInputAttr is RecordInput with display attributes. Like RecordInput it
+// records and logs nothing while the current world's server has echo off.
 func (in *Interp) RecordInputAttr(line, attrs string) {
+	if !in.LocalEcho("") {
+		return
+	}
 	in.recordInput(HistLine{Text: line, Attrs: attrs}, true)
 }
 
