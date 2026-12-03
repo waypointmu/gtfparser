@@ -208,13 +208,13 @@ func cmdQuote(in *Interp, args string) Value {
 		if !in.allow(OpShell, "/quote", body) {
 			return Int(0)
 		}
-		sh := exec.Command("sh", "-c", body)
+		sh := shellCommand(body)
 		sh.Env = in.childEnv()
 		out, err := sh.CombinedOutput()
 		if ee, ok := err.(*exec.ExitError); ok {
 			shellStatus = ee.ExitCode()
 		}
-		lines = strings.Split(strings.TrimRight(string(out), "\n"), "\n")
+		lines = strings.Split(strings.TrimRight(shellOutput(out), "\n"), "\n")
 		if len(out) == 0 {
 			lines = nil
 		}

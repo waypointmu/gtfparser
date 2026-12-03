@@ -9,6 +9,14 @@ mid-task.
 Format: `## vX.Y.Z (date) — summary`, then `Added` / `Changed` / `Fixed` /
 `Breaking` (and what a client must do).
 
+## v0.0.14 (2026-12-02) — shell escapes on Windows
+
+### Fixed
+- `/sh`, `/quote !cmd` and `tfopen(cmd, "p")` ran `sh -c`, which does not exist on Windows. On
+  Windows they now run `%COMSPEC%` (cmd.exe when unset) as `/d /s /c "<cmd>"`, with the command
+  line passed exactly as typed, and the `\r` of the `\r\n` line ends is dropped from the output.
+  Other systems are unchanged (`sh -c`).
+
 ## v0.0.13 (2026-11-17) — /version no longer prints TinyFugue's copyright
 
 ### Changed

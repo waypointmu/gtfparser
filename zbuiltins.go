@@ -2,7 +2,6 @@ package gtfparser
 
 import (
 	"os"
-	"os/exec"
 	"sort"
 	"strings"
 )
@@ -111,10 +110,10 @@ func cmdSh(in *Interp, args string) Value {
 	if cmd == "" {
 		return in.unsupported("/sh (interactive shell)")
 	}
-	c := exec.Command("sh", "-c", cmd)
+	c := shellCommand(cmd)
 	c.Env = in.childEnv()
 	out, err := c.CombinedOutput()
-	for _, l := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
+	for _, l := range strings.Split(strings.TrimRight(shellOutput(out), "\n"), "\n") {
 		if l != "" || len(out) > 0 {
 			in.echo(l)
 		}

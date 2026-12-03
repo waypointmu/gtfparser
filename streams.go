@@ -65,7 +65,7 @@ func (in *Interp) openStream(name, mode string) (*stream, error) {
 		if !in.allow(OpShell, "tfopen()", name) {
 			return nil, syscall.EPERM
 		}
-		cmd := exec.Command("sh", "-c", name)
+		cmd := shellCommand(name)
 		cmd.Env = in.childEnv()
 		out, err := cmd.StdoutPipe()
 		if err != nil {
@@ -298,6 +298,9 @@ func (in *Interp) readLine(st *stream) (string, bool) {
 		}
 	}
 	line = strings.TrimSuffix(line, "\n")
+	if st.cmd != nil {
+		line = shellLine(line)
+	}
 	if strings.IndexByte(line, '\t') >= 0 {
 		var b strings.Builder
 		ts := in.tabsize()
