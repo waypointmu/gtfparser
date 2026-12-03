@@ -145,6 +145,8 @@ var hookTable = []HookEventInfo{
 	{Name: "SQUAT_DISCONNECT", Optional: true, Args: "device, role", Doc: "A remote client (squatter peer) disconnected (optional event)."},
 	{Name: "SQUAT_PAIR", Optional: true, Args: "device, role", Doc: "A new remote client was paired (optional event)."},
 	{Name: "WORLD", Class: HookWorld, Args: "world", Doc: "The foreground world changed. The client may supply a message with FireHookEvent."},
+	{Name: "WORLD_READY", Optional: true, Args: "world", Doc: "A world has connected and its scripts are attached (optional event, enabled by a WaypointMU client)."},
+	{Name: "WPMU_BOOT_DONE", Optional: true, Doc: "Start-up has finished: libraries, startup files and activation (optional event, enabled by a WaypointMU client)."},
 }
 
 const hookAll = ^uint64(0)

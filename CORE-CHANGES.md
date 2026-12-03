@@ -9,6 +9,16 @@ mid-task.
 Format: `## vX.Y.Z (date) — summary`, then `Added` / `Changed` / `Fixed` /
 `Breaking` (and what a client must do).
 
+## v0.0.16 (2026-12-03) — start-up hook events for WaypointMU clients
+
+### core: optional hook events WPMU_BOOT_DONE and WORLD_READY
+Two optional hook events, like the SQUAT_* ones: `/def -h<event>` is refused until the client calls
+`EnableHookEvents`. `WPMU_BOOT_DONE` (no args) fires once when the client's start-up (libraries,
+startup files, activation) has finished; `WORLD_READY` (args: world) fires when a world has connected
+and its scripts are attached. `hookTable` entries (alphabetical, after WORLD), documented in
+`docs/engine/hooks.md`, tested by `TestWpmuHooksOptional`. No behaviour changes for clients that do
+not enable them.
+
 ## v0.0.15 (2026-12-03) — TF fixes found while writing the help, echo-off input never recorded
 
 ### Added

@@ -97,6 +97,11 @@ daemon built into the client): `SQUAT_CONNECT`, `SQUAT_DISCONNECT` and
 `SQUAT_PAIR` (args: device name, role). They are off until the client calls
 `in.EnableHookEvents("SQUAT_CONNECT", "SQUAT_DISCONNECT", "SQUAT_PAIR")`.
 
+WaypointMU clients also enable two start-up events. `WPMU_BOOT_DONE` (no args) fires once, when
+start-up has finished: libraries, startup files and activation. `WORLD_READY` (args: world) fires
+when a world has connected and its scripts are attached. Both are off until the client calls
+`in.EnableHookEvents("WPMU_BOOT_DONE", "WORLD_READY")`.
+
 `HookEvents()` returns the table (with `Doc` and `Args`) programmatically.
 `/def -hBACKGROUND` is accepted as a name for BGTRIG.
 
