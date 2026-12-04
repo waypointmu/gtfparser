@@ -886,6 +886,20 @@ func (in *Interp) runBody(m *Macro, text string, caps []int, hook bool) {
 	in.noExp = false
 	if m.native != nil {
 		m.native(in, text)
+	} else if d := in.dbg; d != nil {
+		cause := "trigger"
+		if hook {
+			cause = "hook"
+		}
+		var res Value
+		if !in.dbgEnter(d, m, f, text, cause) {
+			res = in.execBody(m.Body)
+		}
+		if in.ctl == ctlReturn {
+			res = in.retv
+		}
+		in.ctl = ctlNone
+		in.dbgLeave(d, res)
 	} else {
 		in.execText(m.Body)
 	}

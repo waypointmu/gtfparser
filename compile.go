@@ -50,6 +50,7 @@ type compiled struct {
 	stmts  []string
 	diags  []string // messages, replayed by every run (a "Warning: " prefix is part of the text)
 	failed bool
+	rows   []int // rows in SplitBody of the text (debug hook), computed on first use
 }
 
 var ctlKeywords = map[string]bool{

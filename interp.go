@@ -75,6 +75,7 @@ type Interp struct {
 	origForce               int            // minimum level while the host evaluates stored expressions (status fields)
 	limits                  Limits
 	interrupted             atomic.Bool
+	dbg                     *dbgState // debug hook (debug.go); nil when none
 	instr                   int64
 	nest                    int
 	asFuncCmd               int    // >0 while a builtin command runs as a function
@@ -888,7 +889,11 @@ func firstWord(s string) (w, rest string) {
 	return s[:i], strings.TrimLeft(s[i:], " \t")
 }
 
-func (in *Interp) execStmts(stmts []string) Value {
+func (in *Interp) execStmts(stmts []string) Value { return in.execStmtsR(stmts, nil) }
+
+// execStmtsR is execStmts with the rows of the statements in their macro
+// body (see SplitBody), for the debug hook; rows is nil when unknown.
+func (in *Interp) execStmtsR(stmts []string, rows []int) Value {
 	res := Int(1)
 	copied, fed := false, false
 	for i := 0; i < len(stmts); i++ {
@@ -910,11 +915,6 @@ func (in *Interp) execStmts(stmts []string) Value {
 			res = in.leaf(in.sendLine(""))
 			continue
 		}
-		var pipeHost *captureHost
-		if i+1 < len(stmts) && strings.HasPrefix(stmts[i+1], "\x00") {
-			pipeHost = &captureHost{Host: in.Host}
-			in.Host = pipeHost
-		}
 		var w string
 		if st[0] == '/' {
 			w, _ = firstWord(st)
@@ -923,11 +923,20 @@ func (in *Interp) execStmts(stmts []string) Value {
 				w = w[:p]
 			}
 		}
+		// /if and /while report their conditions themselves (execIf, execWhile)
+		if d := in.dbg; d != nil && !d.busy && w != "/if" && w != "/while" && in.dbgStmt(st, rowAt(rows, i)) {
+			break
+		}
+		var pipeHost *captureHost
+		if i+1 < len(stmts) && strings.HasPrefix(stmts[i+1], "\x00") {
+			pipeHost = &captureHost{Host: in.Host}
+			in.Host = pipeHost
+		}
 		switch w {
 		case "/if":
-			res, i = in.execIf(stmts, i)
+			res, i = in.execIf(stmts, i, rows)
 		case "/while":
-			res, i = in.execWhile(stmts, i)
+			res, i = in.execWhile(stmts, i, rows)
 		case "/else", "/elseif", "/endif", "/done", "/then", "/do":
 			in.warn("%s without matching /if or /while", w)
 		default:
@@ -974,6 +983,11 @@ type branch struct {
 	body     []string
 	hasCond  bool
 	inBody   bool
+	// for the debug hook: the statement and row holding the condition, and
+	// the rows of condList and body (nil when the rows are unknown)
+	head               string
+	headRow            int
+	condRows, bodyRows []int
 }
 
 func stmtWord(st string) string {
@@ -985,18 +999,32 @@ func stmtWord(st string) string {
 	return w
 }
 
-func (in *Interp) execIf(stmts []string, i int) (Value, int) {
+func (in *Interp) execIf(stmts []string, i int, rows []int) (Value, int) {
 	var brs []branch
-	cur := branch{hasCond: true}
+	track := rows != nil
+	cur := branch{hasCond: true, head: stmts[i], headRow: rowAt(rows, i)}
+	row := cur.headRow // row of the statement being taken apart
 	rest := strings.TrimLeft(stmts[i], " \t")[len("/if"):]
 	depth := 0
+	addBody := func(r string) {
+		cur.body = append(cur.body, r)
+		if track {
+			cur.bodyRows = append(cur.bodyRows, row)
+		}
+	}
+	addCond := func(r string) {
+		cur.condList = append(cur.condList, r)
+		if track {
+			cur.condRows = append(cur.condRows, row)
+		}
+	}
 	// a body that begins on the same statement as its condition may itself
 	// open an /if whose /endif must not close this one
 	inline := func(r string) {
 		if stmtWord(r) == "/if" {
 			depth++
 		}
-		cur.body = append(cur.body, r)
+		addBody(r)
 	}
 	start := func(rest string) {
 		if e, r, ok := parenExpr(rest); ok {
@@ -1005,13 +1033,14 @@ func (in *Interp) execIf(stmts []string, i int) (Value, int) {
 				inline(r)
 			}
 		} else if strings.TrimSpace(rest) != "" {
-			cur.condList = append(cur.condList, rest)
+			addCond(rest)
 		}
 	}
 	start(rest)
 	end := len(stmts) - 1
 	for j := i + 1; j < len(stmts); j++ {
 		st := strings.TrimLeft(stmts[j], " \t")
+		row = rowAt(rows, j)
 		w := stmtWord(st)
 		switch {
 		case w == "/if":
@@ -1024,7 +1053,7 @@ func (in *Interp) execIf(stmts []string, i int) (Value, int) {
 			goto run
 		case depth == 0 && (w == "/elseif" || w == "/else"):
 			brs = append(brs, cur)
-			cur = branch{hasCond: w == "/elseif"}
+			cur = branch{hasCond: w == "/elseif", head: st, headRow: row}
 			_, r := firstWord(st)
 			if w == "/elseif" {
 				start(r)
@@ -1042,10 +1071,10 @@ func (in *Interp) execIf(stmts []string, i int) (Value, int) {
 		}
 		if cur.hasCond && !cur.isExpr && !cur.inBody {
 			// still collecting a list-form condition until /then
-			cur.condList = append(cur.condList, st)
+			addCond(st)
 			continue
 		}
-		cur.body = append(cur.body, st)
+		addBody(st)
 	}
 	brs = append(brs, cur)
 run:
@@ -1054,25 +1083,38 @@ run:
 		if b.hasCond {
 			var ok bool
 			if b.isExpr {
+				if d := in.dbg; d != nil && !d.busy && in.dbgStmt(b.head, b.headRow) {
+					return Int(0), end
+				}
 				ok = in.condition(b.cond)
 			} else {
-				ok = in.execStmts(b.condList).Truth()
+				ok = in.execStmtsR(b.condList, b.condRows).Truth()
 			}
 			if !ok {
 				continue
 			}
 		}
-		res = in.execStmts(b.body)
+		res = in.execStmtsR(b.body, b.bodyRows)
 		break
 	}
 	return res, end
 }
 
-func (in *Interp) execWhile(stmts []string, i int) (Value, int) {
+func (in *Interp) execWhile(stmts []string, i int, rows []int) (Value, int) {
 	st := strings.TrimLeft(stmts[i], " \t")
 	rest := st[len("/while"):]
 	var cond string
 	var condList, body []string
+	var condRows, bodyRows []int
+	track := rows != nil
+	headRow := rowAt(rows, i)
+	row := headRow
+	add := func(dst *[]string, dr *[]int, r string) {
+		*dst = append(*dst, r)
+		if track {
+			*dr = append(*dr, row)
+		}
+	}
 	isExpr := false
 	depth0 := 0
 	if e, r, ok := parenExpr(rest); ok {
@@ -1081,15 +1123,16 @@ func (in *Interp) execWhile(stmts []string, i int) (Value, int) {
 			if stmtWord(r) == "/while" {
 				depth0++
 			}
-			body = append(body, r)
+			add(&body, &bodyRows, r)
 		}
 	} else if strings.TrimSpace(rest) != "" {
-		condList = append(condList, rest)
+		add(&condList, &condRows, rest)
 	}
 	depth, end := depth0, len(stmts)-1
 	inBody := isExpr
 	for j := i + 1; j < len(stmts); j++ {
 		s2 := strings.TrimLeft(stmts[j], " \t")
+		row = rowAt(rows, j)
 		w := stmtWord(s2)
 		switch {
 		case w == "/while":
@@ -1103,14 +1146,14 @@ func (in *Interp) execWhile(stmts []string, i int) (Value, int) {
 			inBody = true
 			_, r := firstWord(s2)
 			if r != "" {
-				body = append(body, r)
+				add(&body, &bodyRows, r)
 			}
 			continue
 		}
 		if inBody {
-			body = append(body, s2)
+			add(&body, &bodyRows, s2)
 		} else {
-			condList = append(condList, s2)
+			add(&condList, &condRows, s2)
 		}
 	}
 run:
@@ -1119,14 +1162,17 @@ run:
 	for {
 		var ok bool
 		if isExpr {
+			if d := in.dbg; d != nil && !d.busy && in.dbgStmt(st, headRow) {
+				break
+			}
 			ok = in.condition(cond)
 		} else {
-			ok = in.execStmts(condList).Truth()
+			ok = in.execStmtsR(condList, condRows).Truth()
 		}
 		if !ok {
 			break
 		}
-		res = in.execStmts(body)
+		res = in.execStmtsR(body, bodyRows)
 		if in.ctl == ctlBreak {
 			in.brk--
 			if in.brk <= 0 {
@@ -1302,8 +1348,17 @@ func (in *Interp) callMacro(m *Macro, args string, asFunc bool) Value {
 		in.userRes = Value{k: kStr}
 	}
 	var res Value
+	var dbg *dbgState // set when the debug hook saw this call start
 	if m.native != nil {
 		res = m.native(in, args)
+	} else if dbg = in.dbg; dbg != nil {
+		cause := ""
+		if asFunc {
+			cause = "function"
+		}
+		if !in.dbgEnter(dbg, m, f, args, cause) {
+			res = in.execBody(m.Body)
+		}
 	} else {
 		res = in.execText(m.Body)
 	}
@@ -1318,6 +1373,9 @@ func (in *Interp) callMacro(m *Macro, args string, asFunc bool) Value {
 	}
 	if in.ctl != ctlExit {
 		in.ctl = ctlNone
+	}
+	if dbg != nil {
+		in.dbgLeave(dbg, res)
 	}
 	// regmatch() captures are global in tf: a macro's %P1... outlive it
 	if f.regs != nil && f.parent != nil {

@@ -343,6 +343,7 @@ func (in *Interp) invokeKey(m *Macro, kb int) Value {
 		f.vars["kbnum"] = Int(int64(kb))
 		defer in.popFrame()
 	}
+	in.dbgSetCause("key")
 	return in.callMacro(m, "", false)
 }
 

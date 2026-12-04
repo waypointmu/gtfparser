@@ -9,6 +9,26 @@ mid-task.
 Format: `## vX.Y.Z (date) — summary`, then `Added` / `Changed` / `Fixed` /
 `Breaking` (and what a client must do).
 
+## v0.0.18 (2026-12-03) — debug hook for WaypointMU's debugger
+
+### core: Debug hook: statement, call and return events, frame inspection, abort
+Added `Interp.SetDebugHook(fn)` (debug.go): `fn` receives a `DebugEvent` before every statement
+(`DebugStmt`: macro bodies including those run by triggers, hooks, key bindings and `/repeat` timers;
+each `%;` statement, `/if`/`/elseif` and `/while` conditions — a `/while` condition once per
+iteration — and the statements of the chosen branch or of each loop iteration; typed commands and
+`/load`ed lines at top level), when a user macro body starts (`DebugCall`, with `Cause`: command,
+function, trigger, hook, key, timer or load) and when it ends (`DebugReturn`, with the result; always
+paired with its call, also on `/return`, `/break`, `/exit`, errors and aborts). `Row` indexes the
+statement in `SplitBody(m.Body)` (new: the body as rows, one per `%;`-separated statement); a branch
+or loop body written on its keyword's statement (`/if (x) /echo a`) shares that row, and statements
+not from a macro body (top level, `/eval` text, `$(...)`) have Row -1. Returning `DebugAbort` stops
+the command chain as `Interrupt` does, with the warning "... stopped by the debugger". While the
+hook runs (and only then) `DebugFrames` lists the running macros (params, /let locals, %P captures,
+current statement and row; innermost first, top level last), and `DebugEval`/`DebugExpand`
+evaluate an expression or substitute text in a frame's scope; no events fire during them. With no
+hook set the cost is one nil check per statement and per call (BenchmarkWhileNoHook unchanged).
+No behaviour changes for clients that set no hook.
+
 ## v0.0.17 (2026-12-03) — panel hook events for WaypointMU clients
 
 ### core: optional hook events PANEL_FOCUS, PANEL_OPEN, PANEL_CLOSE and PANEL_ATTENTION

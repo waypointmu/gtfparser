@@ -302,7 +302,9 @@ func (in *Interp) stepProc(p *Proc) {
 	}
 	switch p.Kind {
 	case 'r':
+		in.dbgSetCause("timer")
 		in.ExecFull(p.Cmd)
+		in.dbgSetCause("")
 		if p.Count > 0 {
 			p.Count--
 		}
