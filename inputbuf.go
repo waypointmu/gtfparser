@@ -416,6 +416,9 @@ func (h *inputHist) sub(line string) (string, bool) {
 // security departure.
 func (in *Interp) SubmitInput() Value {
 	in.PollVars()
+	oldTyped := in.typedFr
+	in.typedFr = in.fr
+	defer func() { in.typedFr = oldTyped }()
 	s := in.ts()
 	line := s.kb.text
 	s.kb.text, s.kb.pos = "", 0
@@ -444,6 +447,19 @@ func (in *Interp) SubmitInput() Value {
 		return in.Exec(line)
 	}
 	return in.ExecFull(line)
+}
+
+// Typed reports whether the macro now running was called directly by a line the user typed: the
+// line SubmitInput runs named it as its command. It is false in a macro that another macro, a
+// trigger, a hook, a key binding or a timer called, in a line run by Exec (a client's own commands,
+// /quote -x, /load), and while output is captured by $(...). A command or function a client
+// registers asks it, from inside the macro that calls it, to act for the person at the keyboard
+// differently from a script: a script keeps getting TF's behaviour. TF has no such notion.
+func (in *Interp) Typed() bool {
+	if _, capturing := in.Host.(*captureHost); capturing {
+		return false
+	}
+	return in.fr != nil && in.fr.typed
 }
 
 // PendingInput reports whether a NEWLINE was queued (by /dokey newline inside a

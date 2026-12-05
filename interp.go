@@ -32,6 +32,7 @@ type frame struct {
 	pl, pr string
 	asFunc bool
 	noOut  bool // tfout closed in this scope
+	typed  bool // a macro the line SubmitInput runs called directly (Typed)
 }
 
 // Interp is one TinyFugue scripting environment.
@@ -51,6 +52,8 @@ type Interp struct {
 	ctl                     ctl
 	brk                     int
 	depth                   int
+	typedFr                 *frame // the frame the line SubmitInput runs executes in (Typed)
+	typedNext               bool   // the next callMacro is called directly by that line
 	loaded                  map[string]bool
 	noExp                   bool
 	noEnv                   bool
@@ -1241,6 +1244,7 @@ func (in *Interp) dispatchLine(line string, rawSet func() bool) Value {
 	}
 	var res Value
 	if m, ok := in.findMacro(nm); ok && !forceBuiltin {
+		in.typedNext = in.typedFr != nil && in.fr == in.typedFr
 		// a macro's arguments never end in blanks (tf's argument vector is cut at the last word)
 		res = in.callMacro(m, strings.TrimRight(args, " \t"), false)
 	} else if _, ok := in.cmds[strings.ToLower(nm)]; ok && !in.nativeHidden(strings.ToLower(nm)) {
@@ -1315,6 +1319,8 @@ func (in *Interp) callMacroArgs(m *Macro, args []string) Value {
 
 // callMacro runs a macro body in a new scope with the given arguments.
 func (in *Interp) callMacro(m *Macro, args string, asFunc bool) Value {
+	typed := in.typedNext
+	in.typedNext = false
 	if in.depth >= in.maxRecur() {
 		in.warn("recursion count exceeded %%max_recur (%d)", in.maxRecur())
 		return Int(0)
@@ -1330,6 +1336,7 @@ func (in *Interp) callMacro(m *Macro, args string, asFunc bool) Value {
 	}
 	f := in.pushFrame(m.Name, args)
 	f.asFunc = asFunc
+	f.typed = typed
 	if in.pendingArgs != nil {
 		f.words, f.offs = nil, nil
 		pos := 0

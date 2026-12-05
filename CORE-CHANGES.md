@@ -9,6 +9,17 @@ mid-task.
 Format: `## vX.Y.Z (date) — summary`, then `Added` / `Changed` / `Fixed` /
 `Breaking` (and what a client must do).
 
+## v0.0.20 (2026-12-04) — typed input or a script
+
+### core: Interp.Typed
+Added `Interp.Typed()` (inputbuf.go): true while the macro now running was called directly by a line
+the user typed (the line `SubmitInput` runs named it as its command). It is false in a macro that
+another macro, a trigger, a hook, a key binding or a timer called, in lines run by `Exec` (a client's
+own commands, `/quote -x`, `/load`), and while `$(...)` captures output. A command or function a
+client registers asks it from inside the macro that calls it, so a macro can act for the person at
+the keyboard (WaypointMU: open a window) and keep TF's behaviour for scripts. TF has no such notion;
+nothing changes for code that does not call it.
+
 ## v0.0.19 (2026-12-04) — renaming a connected world
 
 ### core: WORLD_RENAMED hook event; a rename carries the world's terminal state
