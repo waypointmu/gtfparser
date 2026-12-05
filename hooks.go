@@ -150,6 +150,7 @@ var hookTable = []HookEventInfo{
 	{Name: "SQUAT_PAIR", Optional: true, Args: "device, role", Doc: "A new remote client was paired (optional event)."},
 	{Name: "WORLD", Class: HookWorld, Args: "world", Doc: "The foreground world changed. The client may supply a message with FireHookEvent."},
 	{Name: "WORLD_READY", Optional: true, Args: "world", Doc: "A world has connected and its scripts are attached (optional event, enabled by a WaypointMU client)."},
+	{Name: "WORLD_RENAMED", Optional: true, Args: "old, new", Doc: "A world was renamed (/renameworld, or a client's world editor), also while it is connected: its connection, history and the client's per-world data now go by the new name (optional event, enabled by a WaypointMU client)."},
 	{Name: "WPMU_BOOT_DONE", Optional: true, Doc: "Start-up has finished: libraries, startup files and activation (optional event, enabled by a WaypointMU client)."},
 }
 

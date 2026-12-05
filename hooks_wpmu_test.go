@@ -47,3 +47,41 @@ func TestPanelHooksOptional(t *testing.T) {
 		}
 	}
 }
+
+func TestWorldRenamedHookOptional(t *testing.T) {
+	in := New(&worldEvents{})
+	in.Warn = func(string) {}
+	if _, err := in.PutWorld(WorldInfo{Name: "foo", Host: "h", Port: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	in.Exec("/def -hWORLD_RENAMED wr = /set renamed=%{*}")
+	in.Exec("/renameworld foo bar")
+	if in.Var("renamed") != "" {
+		t.Fatal("WORLD_RENAMED fired before it was enabled")
+	}
+	if err := in.EnableHookEvents("WORLD_RENAMED"); err != nil {
+		t.Fatal(err)
+	}
+	in.Exec("/def -hWORLD_RENAMED wr = /set renamed=%{*}")
+	in.Exec("/renameworld bar baz")
+	if in.Var("renamed") != "bar baz" {
+		t.Fatalf("renamed=%q", in.Var("renamed"))
+	}
+	if _, err := in.RenameWorld("baz", "qux"); err != nil || in.Var("renamed") != "baz qux" {
+		t.Fatalf("RenameWorld: %v renamed=%q", err, in.Var("renamed"))
+	}
+}
+
+// A rename keeps the world's echo state: a server that turned echo off (a password prompt) still has
+// it off under the new name.
+func TestRenameKeepsEchoOff(t *testing.T) {
+	in := New(&worldEvents{})
+	in.PutWorld(WorldInfo{Name: "foo", Host: "h", Port: "1"})
+	in.SetLocalEcho("foo", false)
+	if _, err := in.RenameWorld("foo", "bar"); err != nil {
+		t.Fatal(err)
+	}
+	if in.LocalEcho("bar") || !in.LocalEcho("foo") {
+		t.Fatal("echo state did not follow the rename")
+	}
+}

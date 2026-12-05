@@ -428,7 +428,20 @@ func (in *Interp) renameWorldRecord(w *World, newn string) {
 		db.cur = newn
 		in.refreshWorldVars()
 	}
+	if ts := in.ts(); ts != nil {
+		if ts.echoOff[was] {
+			delete(ts.echoOff, was)
+			ts.echoOff[newn] = true
+		}
+		if m, ok := ts.more[was]; ok {
+			delete(ts.more, was)
+			ts.more[newn] = m
+		}
+	}
 	in.notify("renameworld", was, newn)
+	if i := hookIndex("WORLD_RENAMED"); i >= 0 && in.hookEnabled(i) {
+		in.FireHookArgs("WORLD_RENAMED", was, newn)
+	}
 }
 
 // ---------------------------------------------------------------- /listworlds /saveworld

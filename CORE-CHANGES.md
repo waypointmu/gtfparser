@@ -9,6 +9,18 @@ mid-task.
 Format: `## vX.Y.Z (date) — summary`, then `Added` / `Changed` / `Fixed` /
 `Breaking` (and what a client must do).
 
+## v0.0.19 (2026-12-04) — renaming a connected world
+
+### core: WORLD_RENAMED hook event; a rename carries the world's terminal state
+Optional hook event `WORLD_RENAMED` (args `old, new`), enabled by a WaypointMU client with
+`EnableHookEvents`, fired after `/renameworld` or `Interp.RenameWorld` renamed a world (also a
+connected one) and after the host's `"renameworld"` notification, so a hook sees the client's per-world
+state under the new name already. tf has no hook for this; it is off unless enabled, so tf scripts see
+no change. A rename now also carries the world's echo state (`LocalEcho`, from the server's TELNET
+ECHO) and its more-paging state to the new name; before, a connected world renamed went back to
+local echo (a password could be echoed) and lost its paging position. Macros with `-w<old>` keep
+naming the old world, as in tf.
+
 ## v0.0.18 (2026-12-03) — debug hook for WaypointMU's debugger
 
 ### core: Debug hook: statement, call and return events, frame inspection, abort
