@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/itsnotyoutoday/gtfparser/pcre"
+	"github.com/waypointmu/gtfparser/pcre"
 )
 
 func benchMatch(b *testing.B, pat, subj string) {

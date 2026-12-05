@@ -5,7 +5,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/itsnotyoutoday/gtfparser"
+	"github.com/waypointmu/gtfparser"
 )
 
 // Commands, functions, variables and disabled builtins are declared as plain

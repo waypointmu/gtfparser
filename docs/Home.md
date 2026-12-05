@@ -42,7 +42,7 @@ it.
 
 ## Install
 
-    go get github.com/itsnotyoutoday/gtfparser
+    go get github.com/waypointmu/gtfparser
 
 Go 1.24 or newer. No dependencies outside the standard library.
 

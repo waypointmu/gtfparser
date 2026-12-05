@@ -12,7 +12,7 @@ import (
 	"os"
 	"sort"
 
-	"github.com/itsnotyoutoday/gtfparser"
+	"github.com/waypointmu/gtfparser"
 )
 
 // needs maps a builtin ("/name" or "name()") to the optional host capability

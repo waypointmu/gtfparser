@@ -9,9 +9,9 @@ It runs TinyFugue's own library (`stdlib.tf` and friends) unmodified, and is che
 against the real `tf` binary. It is the shared core of the
 [GoTinyFugue (gtf)](https://github.com/itsnotyoutoday/gtf) terminal client and of SquatClient.
 
-    go get github.com/itsnotyoutoday/gtfparser
+    go get github.com/waypointmu/gtfparser
 
-Documentation lives in the [wiki](https://github.com/itsnotyoutoday/gtfparser/wiki).
+Documentation lives in the [wiki](https://github.com/waypointmu/gtfparser/wiki).
 
 ## Thirty seconds
 

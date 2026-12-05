@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itsnotyoutoday/gtfparser/pcre"
-	"github.com/itsnotyoutoday/gtfparser/pcre/internal/pcrerun"
+	"github.com/waypointmu/gtfparser/pcre"
+	"github.com/waypointmu/gtfparser/pcre/internal/pcrerun"
 )
 
 func readLines(t *testing.T, name string) []string {

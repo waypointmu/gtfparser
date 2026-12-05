@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/itsnotyoutoday/gtfparser/pcre"
+	"github.com/waypointmu/gtfparser/pcre"
 )
 
 // Pair is one corpus entry.

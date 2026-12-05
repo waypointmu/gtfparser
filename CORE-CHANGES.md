@@ -2,7 +2,7 @@
 
 Every change to the engine that a client could notice is logged here, newest
 first, in the same commit that makes it. Clients pin a version of this module
-and update on purpose (`go get github.com/itsnotyoutoday/gtfparser@vX.Y.Z`),
+and update on purpose (`go get github.com/waypointmu/gtfparser@vX.Y.Z`),
 reading this file for what changed. A change is never required to be taken
 mid-task.
 

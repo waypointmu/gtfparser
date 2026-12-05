@@ -14,7 +14,7 @@ usage:
 """
 import argparse, os, posixpath, re, shutil, subprocess, sys, tempfile
 
-REPO = 'itsnotyoutoday/gtfparser'
+REPO = 'waypointmu/gtfparser'
 BLOB = f'https://github.com/{REPO}/blob/main/'
 GUIDE_ORDER = ['Home', 'Getting-Started', 'Embedding-Guide', 'Extending-the-Engine', 'Use-Cases',
                'Safety-and-Sandboxing', 'Concurrency-and-Performance', 'Testing-and-Compatibility',

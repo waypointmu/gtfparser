@@ -5,7 +5,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/itsnotyoutoday/gtfparser"
+	"github.com/waypointmu/gtfparser"
 )
 
 func Example() {

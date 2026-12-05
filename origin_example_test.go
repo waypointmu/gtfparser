@@ -3,7 +3,7 @@ package gtfparser_test
 import (
 	"fmt"
 
-	"github.com/itsnotyoutoday/gtfparser"
+	"github.com/waypointmu/gtfparser"
 )
 
 type exHost struct{}

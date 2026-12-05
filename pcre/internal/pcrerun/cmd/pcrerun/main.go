@@ -10,7 +10,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/itsnotyoutoday/gtfparser/pcre/internal/pcrerun"
+	"github.com/waypointmu/gtfparser/pcre/internal/pcrerun"
 )
 
 func main() {

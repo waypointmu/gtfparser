@@ -2,7 +2,7 @@
 
 ## 1. Install
 
-    go get github.com/itsnotyoutoday/gtfparser
+    go get github.com/waypointmu/gtfparser
 
 ## 2. Hello, script
 
@@ -13,7 +13,7 @@ import (
     "fmt"
     "os"
 
-    "github.com/itsnotyoutoday/gtfparser"
+    "github.com/waypointmu/gtfparser"
 )
 
 func main() {
@@ -62,7 +62,7 @@ pattern matches fire.
 
 ## 5. Run a script file
 
-    go install github.com/itsnotyoutoday/gtfparser/cmd/gtfrun@latest
+    go install github.com/waypointmu/gtfparser/cmd/gtfrun@latest
     gtfrun -n -f myscript.tf
 
 or from Go:
