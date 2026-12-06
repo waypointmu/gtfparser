@@ -1,7 +1,7 @@
 # Regular expressions
 
 Regexp patterns (`/def -mregexp`, `regmatch()`) use a PCRE2-compatible engine
-(the `pcre` package in this repository), the same dialect real tf uses. This page
+(`github.com/waypointmu/go-pcre`), the same dialect real tf uses. This page
 lists the defaults that differ from what you may expect from Perl or JavaScript,
 how captures reach your macro, and what the engine does not support.
 

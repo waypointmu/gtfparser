@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/waypointmu/gtfparser/pcre"
+	"github.com/waypointmu/go-pcre"
 )
 
 // rx is the regexp seam: everything in the interpreter that needs a regular

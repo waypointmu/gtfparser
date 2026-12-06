@@ -23,7 +23,7 @@ captures its output; any difference is a failing test.
 |---|---|
 | **Differential corpus** (`testdata/cases`) | behavior of every language feature matches real tf, output line for line |
 | **Golden library table** (`GTF_TF_LIB=... go test .`) | loading tf's own `stdlib.tf` and everything it pulls in defines the *exact same* 747 macros (names, options, bodies, numbering) as real tf |
-| **Regexp engine** (`pcre/`) | 1,200+ pattern/subject pairs agree with real tf; direct comparison with PCRE2 10.47 on start offsets, lookbehind, invalid UTF-8; hundreds of thousands of fuzzed cases compared against PCRE2 |
+| **Regexp engine** (`github.com/waypointmu/go-pcre`) | 1,200+ pattern/subject pairs agree with real tf; direct comparison with PCRE2 10.47 on start offsets, lookbehind, invalid UTF-8; hundreds of thousands of fuzzed cases compared against PCRE2 |
 | **Documented examples** (`scripts/doccheck.py`) | every example in these docs runs and prints what the docs say |
 | **Unit and race tests** | `go test -race ./...` covers the Go API, limits, policy, concurrency |
 | **Benchmarks** | `scripts/bench.py` compares speed with the C client |

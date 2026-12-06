@@ -162,7 +162,7 @@ The test suite runs scripts through the real `tf` and through this engine and
 compares the results: expressions, substitution, control flow, scoping, globs,
 triggers, pipes, special variables, processes, and a golden check that loading
 TinyFugue's whole library defines the exact same macro table. The regexp
-engine (`pcre`) is checked against real PCRE2.
+engine is the MIT `github.com/waypointmu/go-pcre` module, checked against real PCRE2.
 
 ```sh
 export TFREF_DIR=/path/to/built/tinyfugue    # a UTF-8 build: src/tf, lib/tf
@@ -177,7 +177,7 @@ GTF_TF_LIB=$TF_LIB go test .
 | Path | |
 |---|---|
 | `.` (package `gtfparser`) | the interpreter and runtime |
-| `pcre/` | PCRE2-compatible regexp engine |
+| `github.com/waypointmu/go-pcre` | PCRE2-compatible regexp engine, a separate MIT module |
 | `cmd/gtfrun` | batch runner used by the differential tests |
 | `scripts/`, `testdata/` | differential harness, corpus, benchmarks |
 
@@ -194,5 +194,6 @@ Copyright (C) 2026 Rick Bird. Licensed under the **GNU General Public License, v
 GoTinyFugue is inspired by, and designed to be compatible with, **TinyFugue**.
 The engine does not contain TinyFugue's library:
 its tests compare behavior against a real TinyFugue build and its standard library (`TFREF_DIR`,
-`GTF_TF_LIB`), and clients that want the library ship it themselves. The regexp engine in `pcre/` follows
-the semantics of PCRE2 (Philip Hazel and contributors, University of Cambridge).
+`GTF_TF_LIB`), and clients that want the library ship it themselves. The regexp engine is the MIT
+`github.com/waypointmu/go-pcre` module; it follows the semantics of PCRE2 (Philip Hazel and
+contributors, University of Cambridge).

@@ -108,7 +108,7 @@ Keep each case to the one trigger it is named for, plus whatever setup it needs.
 ## Running the harness
 
 ```sh
-. scripts/env.sh                       # TF_REF / TF_LIB: a built real tf (see scripts/pcre_build_tfwide.sh)
+. scripts/env.sh                       # TF_REF / TF_LIB: a built real tf (see the go-pcre repository's scripts/pcre_build_tfwide.sh)
 GOWORK=off go build -o /tmp/warn_gtfrun ./cmd/gtfrun
 python3 scripts/warncheck.py                       # all cases, table + summary, exit 1 on new mismatches
 python3 scripts/warncheck.py --ignore-context      # compare message bodies only

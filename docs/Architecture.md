@@ -7,11 +7,10 @@ A tour of how the engine is put together, for contributors and for the curious.
 | Path | Role |
 |---|---|
 | `gtfparser` (repo root) | the interpreter and runtime: values, expressions, substitution, macros, triggers, builtins, host interfaces, policy, limits, runner |
-| `pcre` | a backtracking regexp engine with PCRE2 semantics (UTF-8, Unicode properties, lookaround, backreferences, atomic groups) |
 | `cmd/gtfrun` | batch script runner for the differential tests and for documentation checks |
 | `scripts/`, `testdata/` | the differential harness, corpus and benchmarks |
 
-The engine has **no dependencies** beyond the Go standard library, knows nothing
+The engine's only module dependency is `github.com/waypointmu/go-pcre` (MIT, itself standard-library only). It knows nothing
 about terminals or networks, and has no process-global mutable state (the only
 shared state is small, internally locked caches), so any number of interpreters
 can live in one process.
@@ -83,7 +82,7 @@ serves a terminal client, a desktop app and a daemon.
 
 ## Regexps
 
-`pcre` compiles a pattern into a node program and matches by backtracking with
+`github.com/waypointmu/go-pcre` compiles a pattern into a node program and matches by backtracking with
 a step limit. `CompileTF` applies tf's option set (dot matches newline, `$`
 only at the very end, UTF-8 + Unicode properties, smart case). The interpreter
 reaches it through a single seam, so the engine can be swapped without touching
