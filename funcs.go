@@ -69,7 +69,7 @@ func init() {
 				return Int(1), nil
 			}
 			if !in.sendTo(str(a, 1), str(a, 0)) {
-				in.warn("Not connected.")
+				in.warnNotSent(str(a, 1), str(a, 0))
 				return Int(0), nil
 			}
 			return Int(1), nil

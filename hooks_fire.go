@@ -228,7 +228,7 @@ func (in *Interp) sendLine(line string) Value {
 		}
 	}
 	if !in.sendTo("", line) {
-		in.warn("Not connected.")
+		in.warnNotSent("", line)
 		return Int(0)
 	}
 	return Int(1)
@@ -237,3 +237,20 @@ func (in *Interp) sendLine(line string) Value {
 // noMacro is what a call to an undefined command does: the NOMACRO hook
 // (whose default message is the "no such command or macro" error).
 func (in *Interp) noMacro(name string) { in.FireHookArgs("NOMACRO", name) }
+
+// warnNotSent says a line was not sent because the world is not connected, naming the world and
+// the start of the line, so a send that goes to the wrong world can be told from a world that is
+// down. world "" is the current one.
+func (in *Interp) warnNotSent(world, line string) {
+	if world == "" {
+		world = in.CurrentWorld()
+	}
+	if world == "" {
+		world = "no world"
+	}
+	r := []rune(line)
+	if len(r) > 40 {
+		line = string(r[:40]) + "..."
+	}
+	in.warn("%s: not connected, line not sent: %s", world, line)
+}

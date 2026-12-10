@@ -82,7 +82,7 @@ func TestDiagnosticsNotConnected(t *testing.T) {
 	in.ExecFull("/f")
 	in.ExecFull("hi there")
 	in.ExecFull(`/test send("x", "", "Z")`)
-	want := "f: Not connected.|Not connected.|send: invalid flag Z"
+	want := "f: no world: not connected, line not sent: hello|no world: not connected, line not sent: hi there|send: invalid flag Z"
 	if got := strings.Join(warns, "|"); got != want {
 		t.Errorf("got %q want %q", got, want)
 	}
@@ -110,7 +110,7 @@ func TestBlankStatementWarning(t *testing.T) {
 	var warns []string
 	in.Warn = func(s string) { warns = append(warns, s) }
 	in.ExecFull("/if (1)%; /echo hi%; /endif")
-	want := `Warning: "%;" following "/IF (...)" sends blank line to server, which is probably not what was intended.|Not connected.`
+	want := `Warning: "%;" following "/IF (...)" sends blank line to server, which is probably not what was intended.|no world: not connected, line not sent: `
 	if got := strings.Join(warns, "|"); got != want {
 		t.Errorf("got %q want %q", got, want)
 	}
