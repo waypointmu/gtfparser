@@ -9,6 +9,16 @@ mid-task.
 Format: `## vX.Y.Z (date) — summary`, then `Added` / `Changed` / `Fixed` /
 `Breaking` (and what a client must do).
 
+## v0.0.23 (2026-12-12) — library files shadow by name
+
+### core: LibDirs order is a shadowing order; Interp.LibHome
+`/load` and `/require` already took the first directory of `LibDirs` that has the file, so a directory
+placed earlier in the list shadows a file of the same name in a later one. That is now the documented
+way to let a person's own copy of a library file (`bind.tf`) replace the installed one while every file
+they did not copy still comes from the installed library. New `Interp.LibHome`: what `%TFLIBDIR` names,
+the installed library itself, when `LibDirs` starts with such override directories. Left empty,
+`%TFLIBDIR` is `LibDirs[0]` as before, so nothing changes for a client that does not set it.
+
 ## v0.0.20 (2026-12-04) — typed input or a script
 
 ### core: Interp.Typed
