@@ -9,6 +9,23 @@ mid-task.
 Format: `## vX.Y.Z (date) — summary`, then `Added` / `Changed` / `Fixed` /
 `Breaking` (and what a client must do).
 
+## v0.0.24 (2026-12-12) — /load -o, and every loaded file is recorded by path
+
+### core: /load -o (once)
+`/load -o file` (and so `/require -o file`, which passes its arguments to `/load`) skips a file that has
+already been loaded, by any means, and returns 1. The file needs no `/loaded` line. tf has no such switch;
+`/load` without it, `/require` and `/loaded` behave as before, and a name loaded with `-o` is also added to
+`_loaded_libs` so a tf-style `/require` of it is skipped too. A client or library that wants a
+`/require_once` defines it: `/def require_once = /load -o %{*}`.
+
+### core: Interp.Loaded, Interp.LoadedFiles
+The interpreter now records every file it loads (`/load`, `/require`, startup files, a client's own
+`LoadFile`) under its full path, symlinks resolved, in load order, where it kept only the base name before
+(two files called `bind.tf` in different folders looked like one). `Interp.Loaded(path)` and
+`Interp.LoadedFiles()` expose it, which a debugger can use to list script files. The record is part of the
+exported state, now as full paths; state exported by an older version still loads (its names simply no
+longer match a path).
+
 ## v0.0.23 (2026-12-12) — library files shadow by name
 
 ### core: LibDirs order is a shadowing order; Interp.LibHome

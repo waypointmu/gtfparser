@@ -52,9 +52,10 @@ type Interp struct {
 	ctl                     ctl
 	brk                     int
 	depth                   int
-	typedFr                 *frame // the frame the line SubmitInput runs executes in (Typed)
-	typedNext               bool   // the next callMacro is called directly by that line
-	loaded                  map[string]bool
+	typedFr                 *frame          // the frame the line SubmitInput runs executes in (Typed)
+	typedNext               bool            // the next callMacro is called directly by that line
+	loaded                  map[string]bool // files loaded, by full path
+	loadedOrder             []string        // the same, in the order they were first loaded
 	noExp                   bool
 	noEnv                   bool
 	Quit                    bool

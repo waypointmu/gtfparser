@@ -326,16 +326,23 @@ func (in *Interp) findFile(name string) (string, bool) {
 	return name, false
 }
 
+// cmdLoad is /load [-qo] file. -o (once) is WaypointMU's: the file is skipped, with no error, when it has
+// already been loaded by any means. The interpreter records every file it loads, under its full path,
+// so the file needs no /loaded line. /require passes its arguments on, so /require -o works too.
 func cmdLoad(in *Interp, args string) Value {
-	quiet := false
+	quiet, once := false, false
 	for strings.HasPrefix(args, "-") {
 		var w string
 		w, args = firstWord(args)
 		for _, c := range w[1:] {
-			if c != 'q' {
+			switch c {
+			case 'q':
+				quiet = true
+			case 'o':
+				once = true
+			default:
 				return Int(0)
 			}
-			quiet = true
 		}
 	}
 	name := strings.TrimSpace(args)
@@ -359,6 +366,9 @@ func cmdLoad(in *Interp, args string) Value {
 		in.loadFail(name, cErr(syscall.EISDIR))
 		return Int(0)
 	}
+	if once && in.Loaded(p) {
+		return Int(1)
+	}
 	in.FireHookEvent(HookEvent{Name: "LOAD", Args: []string{p}, NoMessage: in.quietLoad > 0})
 	if err := in.LoadFile(p); err != nil {
 		if err != errLoadAborted {
@@ -366,7 +376,48 @@ func cmdLoad(in *Interp, args string) Value {
 		}
 		return Int(0)
 	}
+	if once {
+		in.markRequired(name)
+	}
 	return Int(1)
+}
+
+// canonPath is the name a file is recorded under: absolute, cleaned, symlinks resolved when they can be.
+func canonPath(p string) string {
+	if a, err := filepath.Abs(p); err == nil {
+		p = a
+	}
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		p = r
+	}
+	return filepath.Clean(p)
+}
+
+// noteLoaded records that a file is being loaded, however it was asked for (/load, /require,
+// /require_once, the startup files, a client's own LoadFile). It is recorded before the file runs,
+// so a file that asks for itself again is skipped by /require_once rather than loaded in a loop.
+func (in *Interp) noteLoaded(path string) {
+	c := canonPath(path)
+	if !in.loaded[c] {
+		in.loadedOrder = append(in.loadedOrder, c)
+	}
+	in.loaded[c] = true
+}
+
+// Loaded reports whether the file at path has been loaded, by any means.
+func (in *Interp) Loaded(path string) bool { return in.loaded[canonPath(path)] }
+
+// LoadedFiles lists the files loaded so far, in the order they were first loaded.
+func (in *Interp) LoadedFiles() []string { return append([]string(nil), in.loadedOrder...) }
+
+// markRequired adds the file's name to tf's _loaded_libs, so that a later tf-style /require of the same
+// name is skipped too.
+func (in *Interp) markRequired(name string) {
+	libs := in.expand("%{_loaded_libs}")
+	if strings.Contains(libs, name) {
+		return
+	}
+	in.dispatchLine("/set _loaded_libs="+strings.TrimSpace(libs+" "+name), func() bool { return true })
 }
 
 // loadFail reports a failed /load through the LOADFAIL hook, as tf does (the
@@ -398,7 +449,7 @@ func (in *Interp) LoadFile(path string) error {
 		return err
 	}
 	defer f.Close()
-	in.loaded[filepath.Base(path)] = true
+	in.noteLoaded(path)
 	if in.inLibDir(path) {
 		in.macs().libLoad++
 		defer func() { in.mac.libLoad-- }()

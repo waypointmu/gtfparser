@@ -4,13 +4,13 @@ Commands that read scripts into tf, save your definitions back out, log a sessio
 
 Entries marked *Library* are macros defined by tf's standard library `stdlib.tf`, not C builtins; they behave like commands but you can read and override them.
 
-## /load [-q] file
+## /load [-qo] file
 
 **What it is for:** running a script file, the normal way to put your macros, triggers and settings into tf (typically from `.tfrc`).
 
-**Syntax:** `/load [-q] file`
+**Syntax:** `/load [-qo] file`
 
-**Arguments/Returns:** reads `file` line by line and executes each line as a command. Blank lines and lines beginning with `;` or `#` are skipped; leading whitespace is ignored; a line ending in `\` is joined to the next; `%\` makes the backslash literal. `-q` suppresses the `% Loading commands from file` message (including for nested loads). Returns 1 on success, 0 if the file could not be read. A `/exit` command in the file ends the load early.
+**Arguments/Returns:** reads `file` line by line and executes each line as a command. Blank lines and lines beginning with `;` or `#` are skipped; leading whitespace is ignored; a line ending in `\` is joined to the next; `%\` makes the backslash literal. `-q` suppresses the `% Loading commands from file` message (including for nested loads). `-o` (once; not in tf) skips the file, returning 1, when it has already been loaded by any means: the interpreter records every file it loads under its full path, so the file needs no `/loaded` line, and two files of the same name in different folders are told apart. `/require` passes its arguments on, so `/require -o file` works too. Returns 1 on success, 0 if the file could not be read. A `/exit` command in the file ends the load early.
 
 ```tf
 /test f := tfopen("/tmp/gtf-ex-hello.tf", "w")
@@ -28,7 +28,7 @@ Hello from the file, Bob!
 ```
 The example writes `%%1` because the typed line is substituted once before `tfwrite()` sees it; the file itself receives `%1`.
 
-**Gotchas:** Lines in a file are *not* substituted when read: `/echo $[1+1]` in a file is stored and executed as written, and only expands when the line is run (as part of a macro, or by `/eval`). A missing file prints `% <where>: LOAD: <name>: No such file or directory` (where is `file, line N` inside a script) and returns 0. Real tf also lets a builtin command be called as a function (`$[load("file")]` gives 1 or 0) and so does this engine. `/load` with the same file twice runs it twice; use `/require` for load-once files.
+**Gotchas:** Lines in a file are *not* substituted when read: `/echo $[1+1]` in a file is stored and executed as written, and only expands when the line is run (as part of a macro, or by `/eval`). A missing file prints `% <where>: LOAD: <name>: No such file or directory` (where is `file, line N` inside a script) and returns 0. Real tf also lets a builtin command be called as a function (`$[load("file")]` gives 1 or 0) and so does this engine. `/load` with the same file twice runs it twice; use `/require`, or `/load -o`, for load-once files.
 
 **Status:** see [Status](Status.md)
 

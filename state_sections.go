@@ -139,6 +139,10 @@ func secApplyInterp(in *Interp, ld *stLoad) {
 		in.nativeSeen = boolSet(s.NativeSeen)
 	}
 	in.loaded = boolSet(s.Loaded)
+	in.loadedOrder = nil
+	for _, l := range s.Loaded {
+		in.loadedOrder = append(in.loadedOrder, string(l))
+	}
 	in.exported = boolSet(s.Exported)
 }
 
