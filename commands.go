@@ -403,7 +403,9 @@ func (in *Interp) LoadFile(path string) error {
 		in.macs().libLoad++
 		defer func() { in.mac.libLoad-- }()
 	}
-	if len(in.LibDirs) > 0 {
+	if in.LibHome != "" {
+		in.globals["TFLIBDIR"] = Str(in.LibHome)
+	} else if len(in.LibDirs) > 0 {
 		in.globals["TFLIBDIR"] = Str(in.LibDirs[0])
 	}
 	sc := bufio.NewScanner(f)

@@ -104,8 +104,13 @@ type Interp struct {
 	Policy Policy
 	// Now replaces the clock (tests); nil means time.Now.
 	Now func() time.Time
-	// LibDirs are searched by /load and /require for relative names.
+	// LibDirs are searched by /load and /require for relative names, first match wins. A
+	// directory earlier in the list shadows a file of the same name in a later one, which is how
+	// a person's own copy of a library file overrides the installed one.
 	LibDirs []string
+	// LibHome is what %TFLIBDIR names, the installed library itself. When "" it is LibDirs[0].
+	// Set it when LibDirs starts with override directories.
+	LibHome string
 	// Warn receives interpreter diagnostics (TF prints these as "% ...").
 	Warn func(string)
 }
