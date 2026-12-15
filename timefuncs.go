@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"math/big"
-	"os"
 	osuser "os/user"
 	"strings"
 	"time"
@@ -297,7 +296,7 @@ func fnFwrite(in *Interp, a []Value) (Value, error) {
 	if !in.allow(OpFileWrite, "fwrite", name) {
 		return Int(0), nil
 	}
-	f, err := os.OpenFile(name, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o666)
+	f, err := in.fs().OpenFile(name, true)
 	if err != nil {
 		in.warn("%s: %s", a[0].String(), cErr(err))
 		return Int(0), nil

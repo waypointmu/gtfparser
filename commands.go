@@ -314,12 +314,12 @@ func (in *Interp) findFile(name string) (string, bool) {
 				name = filepath.Join(h, name[2:])
 			}
 		}
-		_, err := os.Stat(name)
+		_, err := in.fs().Stat(name)
 		return name, err == nil
 	}
 	for _, d := range append([]string{"."}, in.LibDirs...) {
 		p := filepath.Join(d, name)
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+		if st, err := in.fs().Stat(p); err == nil && !st.IsDir() {
 			return p, true
 		}
 	}
@@ -362,7 +362,7 @@ func cmdLoad(in *Interp, args string) Value {
 		in.loadFail(name, cErr(syscall.ENOENT))
 		return Int(0)
 	}
-	if st, err := os.Stat(p); err == nil && st.IsDir() {
+	if st, err := in.fs().Stat(p); err == nil && st.IsDir() {
 		in.loadFail(name, cErr(syscall.EISDIR))
 		return Int(0)
 	}
@@ -444,7 +444,7 @@ func (in *Interp) inLibDir(path string) bool {
 // with the next (whose leading blanks are dropped); lines starting with ';'
 // are comments.
 func (in *Interp) LoadFile(path string) error {
-	f, err := os.Open(path)
+	f, err := in.fs().Open(path)
 	if err != nil {
 		return err
 	}

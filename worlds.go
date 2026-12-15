@@ -9,7 +9,6 @@ package gtfparser
 
 import (
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -230,7 +229,7 @@ func (in *Interp) newWorld(name, typ, host, port, char, pass, mfile, flags, myho
 		return nil
 	}
 	if pass != "" && in.loadName != "" && in.loadWarned != in.loadName {
-		if st, err := os.Stat(in.loadName); err == nil && st.Mode().Perm()&0o044 != 0 {
+		if st, err := in.fs().Stat(in.loadName); err == nil && st.Mode().Perm()&0o044 != 0 {
 			in.loadWarned = in.loadName
 			in.warn("Warning: file contains passwords and is readable by others.")
 		}
@@ -656,10 +655,10 @@ func cmdSaveworld(in *Interp, args string) Value {
 	if !ok {
 		return Int(0)
 	}
-	mode := os.O_TRUNC
+	appendMode := false
 	verb := "Writ"
 	if len(opts) > 0 {
-		mode, verb = os.O_APPEND, "Append"
+		appendMode, verb = true, "Append"
 	}
 	name, ok := in.tfname("/saveworld", rest, "WORLDFILE")
 	if !ok {
@@ -668,7 +667,7 @@ func cmdSaveworld(in *Interp, args string) Value {
 	if !in.allow(OpFileWrite, "/saveworld", name) {
 		return Int(0)
 	}
-	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|mode, 0o600)
+	f, err := in.fs().OpenFile(name, appendMode)
 	if err != nil {
 		in.warn("/saveworld: %s: %s", strings.TrimSpace(rest), errText(err))
 		return Int(0)

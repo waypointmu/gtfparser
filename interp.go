@@ -41,6 +41,7 @@ type Interp struct {
 	nativeSeen              map[string]bool
 	rawSetValue             bool // the running /set or /let line had a value part before expansion
 	Host                    Host
+	FS                      FS // the file system /load, /saveworld, fwrite and friends use; nil = the host's
 	globals                 map[string]Value
 	macros                  map[string]*Macro
 	mac                     *macState // trigger, hook and match-style state (see triggers.go)

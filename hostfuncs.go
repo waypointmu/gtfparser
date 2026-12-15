@@ -1,7 +1,6 @@
 package gtfparser
 
 import (
-	"os"
 	"strings"
 	"time"
 )
@@ -89,7 +88,7 @@ func fnNmail(in *Interp, a []Value) (Value, error) {
 			info = &mailInfo{mtime: -2, size: -2}
 			in.mail[name] = info
 		}
-		fi, err := os.Stat(in.expandFilename(name))
+		fi, err := in.fs().Stat(in.expandFilename(name))
 		if err != nil || fi.IsDir() {
 			info.mtime, info.size, info.flag = -1, -1, 0
 			continue

@@ -2,7 +2,6 @@ package gtfparser
 
 import (
 	"bufio"
-	"os"
 	"os/exec"
 	"sort"
 	"strings"
@@ -193,7 +192,7 @@ func cmdQuote(in *Interp, args string) Value {
 			return Int(0)
 		}
 		if f, ok := in.findFile(body); ok {
-			if fh, err := os.Open(f); err == nil {
+			if fh, err := in.fs().Open(f); err == nil {
 				sc := bufio.NewScanner(fh)
 				for sc.Scan() {
 					lines = append(lines, sc.Text())

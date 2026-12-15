@@ -2,6 +2,7 @@ package gtfparser
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -346,17 +347,13 @@ func (in *Interp) writeLines(name string, lines []string, appendMode bool) (stri
 			name = filepath.Join(h, name[2:])
 		}
 	}
-	flag := os.O_WRONLY | os.O_CREATE | os.O_TRUNC
-	if appendMode {
-		flag = os.O_WRONLY | os.O_CREATE | os.O_APPEND
-	}
-	f, err := os.OpenFile(name, flag, 0o644)
+	f, err := in.fs().OpenFile(name, appendMode)
 	if err != nil {
 		return name, err
 	}
 	defer f.Close()
 	for _, l := range lines {
-		if _, err := f.WriteString(l + "\n"); err != nil {
+		if _, err := io.WriteString(f, l+"\n"); err != nil {
 			return name, err
 		}
 	}
