@@ -21,11 +21,19 @@ type gtok struct {
 
 type gpat struct {
 	toks []gtok
+	flat bool // no {...}: matched iteratively, without closures
 	word bool // inside {...}: wildcards do not match spaces
 }
 
 func parseGlob(p string) *gpat {
-	g := &gpat{}
+	g := &gpat{flat: true}
+	defer func() {
+		for i := range g.toks {
+			if g.toks[i].kind == '{' {
+				g.flat = false
+			}
+		}
+	}()
 	rs := []rune(p)
 	for i := 0; i < len(rs); i++ {
 		switch c := rs[i]; c {
@@ -130,7 +138,13 @@ func foldEq(a, b rune) bool {
 	if a >= 0x80 || b >= 0x80 {
 		return false
 	}
-	return unicode.ToLower(a) == unicode.ToLower(b)
+	if 'A' <= a && a <= 'Z' {
+		a += 'a' - 'A'
+	}
+	if 'A' <= b && b <= 'Z' {
+		b += 'a' - 'A'
+	}
+	return a == b
 }
 
 func (t *gtok) inSet(r rune) bool {
@@ -148,7 +162,60 @@ func (t *gtok) inSet(r rune) bool {
 
 // match reports whether toks[ti:] matches s[si:] to the end of s.
 func (g *gpat) match(ti int, s string, si int) bool {
+	if g.flat && !g.word {
+		return g.matchFlat(ti, s, si)
+	}
 	return g.matchEnd(ti, s, si, func(e int) bool { return e == len(s) })
+}
+
+// matchFlat is the usual two-pointer wildcard match: on a mismatch, go back to
+// the last '*' and let it take one more character.
+func (g *gpat) matchFlat(ti int, s string, si int) bool {
+	toks := g.toks
+	star, back := -1, 0
+	for {
+		if ti < len(toks) {
+			t := &toks[ti]
+			if t.kind == '*' {
+				ti++
+				if ti == len(toks) {
+					return true
+				}
+				star, back = ti, si
+				continue
+			}
+			if si < len(s) {
+				r, n := rune(s[si]), 1
+				if r >= 0x80 {
+					r, n = utf8.DecodeRuneInString(s[si:])
+				}
+				ok := true
+				switch t.kind {
+				case 'c':
+					ok = foldEq(r, t.r)
+				case '[':
+					ok = t.inSet(r)
+				}
+				if ok {
+					si += n
+					ti++
+					continue
+				}
+			}
+		} else if si == len(s) {
+			return true
+		}
+		if star < 0 || back >= len(s) {
+			return false
+		}
+		if s[back] < 0x80 {
+			back++
+		} else {
+			_, n := utf8.DecodeRuneInString(s[back:])
+			back += n
+		}
+		ti, si = star, back
+	}
 }
 
 // matchEnd is match with a continuation on the end position (used by {...}).

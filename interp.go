@@ -377,7 +377,8 @@ func (in *Interp) selValue(name string) string {
 		}
 		return f.words[rand.Intn(len(f.words))]
 	}
-	if reNn.MatchString(name) {
+	c0 := name[0]
+	if (c0 == '-' || c0 >= '0' && c0 <= '9') && reNn.MatchString(name) {
 		n, _ := strconv.Atoi(name)
 		if n > 0 {
 			if n <= len(f.words) {
@@ -391,7 +392,11 @@ func (in *Interp) selValue(name string) string {
 		}
 		return f.text[f.offs[k]:]
 	}
-	if m := reL.FindStringSubmatch(name); m != nil {
+	var m []string
+	if c0 == 'L' || c0 == '-' {
+		m = reL.FindStringSubmatch(name)
+	}
+	if m != nil {
 		n := 1
 		if m[2] != "" {
 			n, _ = strconv.Atoi(m[2])
@@ -411,7 +416,10 @@ func (in *Interp) selValue(name string) string {
 		}
 		return strings.TrimRight(f.text[:f.offs[end-1]+len(f.words[end-1])], " \t")
 	}
-	if m := reP.FindStringSubmatch(name); m != nil {
+	if c0 == 'P' {
+		m = reP.FindStringSubmatch(name)
+	}
+	if m != nil {
 		for fr := in.fr; fr != nil; fr = fr.parent {
 			if fr.regs == nil {
 				continue
@@ -890,13 +898,20 @@ func (in *Interp) split(text string) *compiled {
 	return c
 }
 
+func trimBlank(s string) string {
+	for len(s) > 0 && (s[0] == ' ' || s[0] == '\t') {
+		s = s[1:]
+	}
+	return s
+}
+
 func firstWord(s string) (w, rest string) {
-	s = strings.TrimLeft(s, " \t")
+	s = trimBlank(s)
 	i := 0
 	for i < len(s) && s[i] != ' ' && s[i] != '\t' {
 		i++
 	}
-	return s[:i], strings.TrimLeft(s[i:], " \t")
+	return s[:i], trimBlank(s[i:])
 }
 
 func (in *Interp) execStmts(stmts []string) Value { return in.execStmtsR(stmts, nil) }

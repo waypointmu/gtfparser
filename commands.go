@@ -460,7 +460,7 @@ func (in *Interp) LoadFile(path string) error {
 		in.globals["TFLIBDIR"] = Str(in.LibDirs[0])
 	}
 	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 1<<20), 16<<20)
+	sc.Buffer(make([]byte, 16<<10), 16<<20)
 	var cur strings.Builder
 	exited, failed := false, false
 	oldName, oldStart, oldLine, oldCmd := in.loadName, in.loadStart, in.loadLine, in.curCmd

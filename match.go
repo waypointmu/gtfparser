@@ -74,6 +74,7 @@ type Pattern struct {
 	rlit      string
 	rAnch     bool
 	rCaseless bool
+	rReq      string // lower-cased literal every match must contain, or ""
 }
 
 // Match tests text. caps is non-nil only for styles with sub-matches.
@@ -95,6 +96,9 @@ func (p *Pattern) Match(text string) (ok bool, caps []int) {
 		return p.g.match(0, text, 0), nil
 	case pkRegexp:
 		if p.rlit != "" && !p.reMaybe(text) {
+			return false, nil
+		}
+		if p.rReq != "" && !containsFoldASCII(text, p.rReq) {
 			return false, nil
 		}
 		loc := p.re.match(text, 0)
@@ -211,6 +215,9 @@ func (in *Interp) compilePattern(style, s string) (*Pattern, error) {
 		}
 		p.kind, p.re = pkRegexp, re
 		p.rlit, p.rAnch, p.rCaseless = regexpLiteral(s)
+		if !p.rAnch || p.rlit == "" {
+			p.rReq = regexpRequired(s)
+		}
 	default:
 		st, ok := in.macs().styles[style]
 		if !ok {
@@ -439,6 +446,109 @@ func (p *Pattern) reMaybe(text string) bool {
 			j++
 		}
 		if j == n {
+			return true
+		}
+	}
+	return false
+}
+
+// regexpRequired returns the longest run of plain characters at the top level
+// of the pattern (outside groups and classes, not made optional), lower-cased.
+// It gives up ("") on anything it is not sure about.
+func regexpRequired(pat string) string {
+	if strings.ContainsRune(pat, '|') || strings.Contains(pat, "(?") || strings.Contains(pat, "(*") || strings.Contains(pat, `\Q`) {
+		return ""
+	}
+	best, cur := "", make([]byte, 0, 32)
+	end := func() {
+		if len(cur) > len(best) {
+			best = string(cur)
+		}
+		cur = cur[:0]
+	}
+	depth := 0
+	for i := 0; i < len(pat); i++ {
+		c := pat[i]
+		switch {
+		case c >= 0x80:
+			return ""
+		case c == '\\':
+			end()
+			i++
+			if i >= len(pat) {
+				return best
+			}
+			// escapes with arguments could hide literal-looking text
+			if strings.IndexByte("dDwWsSbBAzZ.*+?()[]{}^$\\/-", pat[i]) < 0 {
+				return ""
+			}
+		case c == '[':
+			end()
+			j := i + 1
+			if j < len(pat) && pat[j] == '^' {
+				j++
+			}
+			if j < len(pat) && pat[j] == ']' {
+				j++
+			}
+			for j < len(pat) && pat[j] != ']' {
+				if pat[j] == '[' {
+					return ""
+				}
+				if pat[j] == '\\' {
+					j++
+				}
+				j++
+			}
+			i = j
+		case c == '(':
+			end()
+			depth++
+		case c == ')':
+			depth--
+		case c == '{':
+			end()
+			for i < len(pat) && pat[i] != '}' {
+				i++
+			}
+		case depth > 0:
+		case c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || strings.IndexByte(" _-,:;!\"'%@&=<>~#/", c) >= 0:
+			if i+1 < len(pat) && strings.IndexByte("*?{", pat[i+1]) >= 0 {
+				end()
+				continue
+			}
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			cur = append(cur, c)
+			if i+1 < len(pat) && pat[i+1] == '+' {
+				end()
+			}
+		default:
+			end()
+		}
+	}
+	end()
+	if len(best) < 2 {
+		return ""
+	}
+	return best
+}
+
+// containsFoldASCII reports whether s may contain lit (lower case) ignoring
+// ASCII case; text with non-ASCII bytes is left to the regexp engine.
+func containsFoldASCII(s, lit string) bool {
+	c0 := lit[0]
+	n := len(lit)
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 0x80 {
+			return true
+		}
+		if 'A' <= c && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c == c0 && i+n <= len(s) && asciiPrefixFold(s[i:], lit) {
 			return true
 		}
 	}
