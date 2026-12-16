@@ -128,15 +128,16 @@ func splitUnescaped(s string, sep rune) []string {
 	return append(out, b.String())
 }
 
-// foldEq compares literal pattern characters: tf folds case with the C
-// library's tolower() on bytes, which leaves non-ASCII characters alone, so
-// only ASCII letters match case-insensitively here.
+// foldEq compares literal pattern characters, ignoring case. tf itself folds
+// with tolower() on bytes and so only folds A-Z; we fold other alphabets too,
+// the same way regexp patterns do (*москва* matches Москва). An ASCII
+// character only ever equals another ASCII character.
 func foldEq(a, b rune) bool {
 	if a == b {
 		return true
 	}
 	if a >= 0x80 || b >= 0x80 {
-		return false
+		return a >= 0x80 && b >= 0x80 && foldRune(a) == foldRune(b)
 	}
 	if 'A' <= a && a <= 'Z' {
 		a += 'a' - 'A'
