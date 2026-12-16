@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 // MatchStyle is a pattern-matching style usable with /def -m<name>. TF has
@@ -74,7 +75,7 @@ type Pattern struct {
 	rlit      string
 	rAnch     bool
 	rCaseless bool
-	rReq      string // lower-cased literal every match must contain, or ""
+	req       string // folded text every match must contain, or "" (prefilter.go)
 }
 
 // Match tests text. caps is non-nil only for styles with sub-matches.
@@ -93,12 +94,15 @@ func (p *Pattern) Match(text string) (ok bool, caps []int) {
 				return false, nil
 			}
 		}
+		if p.req != "" && !strings.Contains(foldedText(text), p.req) {
+			return false, nil
+		}
 		return p.g.match(0, text, 0), nil
 	case pkRegexp:
 		if p.rlit != "" && !p.reMaybe(text) {
 			return false, nil
 		}
-		if p.rReq != "" && !containsFoldASCII(text, p.rReq) {
+		if p.req != "" && !strings.Contains(foldedText(text), p.req) {
 			return false, nil
 		}
 		loc := p.re.match(text, 0)
@@ -208,6 +212,7 @@ func (in *Interp) compilePattern(style, s string) (*Pattern, error) {
 		p.kind = pkGlob
 		p.g = parseGlob(s)
 		p.lit = globPrefix(s)
+		p.req = globRequired(p.g)
 	case MatchRegexp:
 		re, err := in.compileRe(s)
 		if err != nil {
@@ -216,7 +221,7 @@ func (in *Interp) compilePattern(style, s string) (*Pattern, error) {
 		p.kind, p.re = pkRegexp, re
 		p.rlit, p.rAnch, p.rCaseless = regexpLiteral(s)
 		if !p.rAnch || p.rlit == "" {
-			p.rReq = regexpRequired(s)
+			p.req = regexpRequired(s)
 		}
 	default:
 		st, ok := in.macs().styles[style]
@@ -453,10 +458,10 @@ func (p *Pattern) reMaybe(text string) bool {
 }
 
 // regexpRequired returns the longest run of plain characters at the top level
-// of the pattern (outside groups and classes, not made optional), lower-cased.
+// of the pattern (outside groups and classes, not made optional), case-folded.
 // It gives up ("") on anything it is not sure about.
 func regexpRequired(pat string) string {
-	if strings.ContainsRune(pat, '|') || strings.Contains(pat, "(?") || strings.Contains(pat, "(*") || strings.Contains(pat, `\Q`) {
+	if !utf8.ValidString(pat) || strings.ContainsRune(pat, '|') || strings.Contains(pat, "(?") || strings.Contains(pat, "(*") || strings.Contains(pat, `\Q`) {
 		return ""
 	}
 	best, cur := "", make([]byte, 0, 32)
@@ -471,7 +476,23 @@ func regexpRequired(pat string) string {
 		c := pat[i]
 		switch {
 		case c >= 0x80:
-			return ""
+			r, n := utf8.DecodeRuneInString(pat[i:])
+			if r == utf8.RuneError {
+				return ""
+			}
+			next := i + n
+			i = next - 1
+			if depth > 0 {
+				continue
+			}
+			if next < len(pat) && strings.IndexByte("*?{", pat[next]) >= 0 {
+				end()
+				continue
+			}
+			cur = utf8.AppendRune(cur, foldRune(r))
+			if next < len(pat) && pat[next] == '+' {
+				end()
+			}
 		case c == '\\':
 			end()
 			i++
@@ -517,10 +538,7 @@ func regexpRequired(pat string) string {
 				end()
 				continue
 			}
-			if c >= 'A' && c <= 'Z' {
-				c += 'a' - 'A'
-			}
-			cur = append(cur, c)
+			cur = append(cur, byte(foldRune(rune(c))))
 			if i+1 < len(pat) && pat[i+1] == '+' {
 				end()
 			}
@@ -533,24 +551,4 @@ func regexpRequired(pat string) string {
 		return ""
 	}
 	return best
-}
-
-// containsFoldASCII reports whether s may contain lit (lower case) ignoring
-// ASCII case; text with non-ASCII bytes is left to the regexp engine.
-func containsFoldASCII(s, lit string) bool {
-	c0 := lit[0]
-	n := len(lit)
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if c >= 0x80 {
-			return true
-		}
-		if 'A' <= c && c <= 'Z' {
-			c += 'a' - 'A'
-		}
-		if c == c0 && i+n <= len(s) && asciiPrefixFold(s[i:], lit) {
-			return true
-		}
-	}
-	return false
 }

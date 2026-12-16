@@ -59,7 +59,7 @@ func TestRequiredSound(t *testing.T) {
 			n++
 			if re.match(s.String(), 0) != nil {
 				m++
-				if !containsFoldASCII(s.String(), lit) {
+				if !strings.Contains(foldKey(s.String()), lit) {
 					t.Fatalf("%q matched %q but lit %q", p.String(), s.String(), lit)
 				}
 			}
