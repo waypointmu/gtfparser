@@ -227,8 +227,8 @@ func (in *Interp) sendLine(line string) Value {
 			return Int(1)
 		}
 	}
-	if !in.sendTo("", line) {
-		in.warnNotSent("", line)
+	if !in.sendTo(in.procWorld, line) {
+		in.warnNotSent(in.procWorld, line)
 		return Int(0)
 	}
 	return Int(1)

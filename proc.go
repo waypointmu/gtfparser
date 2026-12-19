@@ -302,7 +302,7 @@ func (in *Interp) stepProc(p *Proc) {
 	switch p.Kind {
 	case 'r':
 		in.dbgSetCause("timer")
-		in.ExecFull(p.Cmd)
+		in.runInWorld(p.World, p.Cmd)
 		in.dbgSetCause("")
 		if p.Count > 0 {
 			p.Count--
@@ -328,6 +328,18 @@ func (in *Interp) stepProc(p *Proc) {
 	if p.Delay <= 0 {
 		p.Next = in.now().Add(time.Millisecond)
 	}
+}
+
+// runInWorld runs a /repeat command so that its bare lines (sendLine) go to
+// world, its -w; with no world they go to the front world, as usual. The
+// previous setting is put back afterwards, whatever the command did. The
+// current world is not changed: that would refresh world variables and is not
+// what the send needs.
+func (in *Interp) runInWorld(world, cmd string) Value {
+	old := in.procWorld
+	in.procWorld = world
+	defer func() { in.procWorld = old }()
+	return in.ExecFull(cmd)
 }
 
 // Prompt runs the processes waiting for a prompt (-P).

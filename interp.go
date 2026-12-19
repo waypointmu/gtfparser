@@ -86,6 +86,7 @@ type Interp struct {
 	asFuncCmd               int    // >0 while a builtin command runs as a function
 	exitReq                 bool   // /exit ran: the enclosing /load stops (see LoadFile)
 	curCmd                  string // name of the running macro, builtin command or function (diagnostics)
+	procWorld               string // the world a running /repeat -w sends its bare lines to ("" = the front world)
 	subWarned, dollarWarned bool   // one-time expression warnings (tf's statics)
 	fnParent                string // the command that was running when the current builtin function was called
 	inEval                  int    // depth of /eval (see warnEval)
