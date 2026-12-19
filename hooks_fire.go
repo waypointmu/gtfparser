@@ -254,3 +254,27 @@ func (in *Interp) warnNotSent(world, line string) {
 	}
 	in.warn("%s: not connected, line not sent: %s", world, line)
 }
+
+// maxVarHookDepth is how deep VARCHANGE hooks may run inside one another: a hook that sets the
+// variable it watches to a new value each time would otherwise never end.
+const maxVarHookDepth = 8
+
+// hookVarChange is VARCHANGE's place in hookTable.
+var hookVarChange = hookIndex("VARCHANGE")
+
+// fireVarChange runs the VARCHANGE hooks for a variable that has just changed from old to new
+// (new "" for an unset one). A set to the value it has fires nothing. The event exists only when a
+// client has enabled it (EnableHookEvents), and costs nothing before that.
+func (in *Interp) fireVarChange(name, old, new string) {
+	if old == new || hookVarChange < 0 || !in.macs().hookOn[hookVarChange] {
+		return
+	}
+	if in.varHookDepth >= maxVarHookDepth {
+		in.warn("VARCHANGE: %s keeps changing inside its own hooks; not run again", name)
+		return
+	}
+	in.varHookDepth++
+	defer func() { in.varHookDepth-- }()
+	// the new value is the last argument, so an empty one (after /unset) cannot shift anything
+	in.FireHookEvent(HookEvent{Name: "VARCHANGE", Args: []string{name, new}, ArgText: name + " " + new, HasArgText: true})
+}

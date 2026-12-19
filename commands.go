@@ -222,10 +222,12 @@ func cmdUnset(in *Interp, args string) Value {
 		in.warn("%s must be a positive integer, so can not be unset.", name)
 		return Int(0)
 	}
-	if _, ok := in.globals[name]; !ok {
+	o, ok := in.globals[name]
+	if !ok {
 		return Int(0)
 	}
 	delete(in.globals, name)
+	in.fireVarChange(name, o.String(), "")
 	return Int(1)
 }
 

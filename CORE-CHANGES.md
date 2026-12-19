@@ -9,6 +9,30 @@ mid-task.
 Format: `## vX.Y.Z (date) — summary`, then `Added` / `Changed` / `Fixed` /
 `Breaking` (and what a client must do).
 
+## Unreleased (2026-12-19) — /repeat -w sends to its world, VARCHANGE, WatchAllVars
+
+Added (nothing existing changes meaning; each is off or inert until a client asks):
+- Optional hook event `VARCHANGE`, enabled with `EnableHookEvents("VARCHANGE")`. It fires at the moment of
+  a `/set` or `/unset` that changes a variable: `%1` is the name, `%2` the new value (empty after `/unset`).
+  A pattern is matched against `name value`, so `/def -h"VARCHANGE hp*"` follows a family and one name is
+  `/def -h"VARCHANGE wrapsize *"`. A set to the value a variable has fires nothing. Hooks that keep changing
+  the variable they watch stop at a depth of 8 with a warning. Variables written without `/set` (a client's
+  `SetVar`) are still reported only through `OnVarChange`/`PollVars`, as before.
+- `Interp.WatchAllVars(on)`: `OnVarChange` reports every variable, not only the special and watched ones.
+  Off by default; it costs a pass over every variable at each `PollVars`. The variables that exist when it is
+  turned on are the starting point, not changes.
+- `SpecialVarInfo(name)` and `SpecialVarNames()`: read access to each special variable's kind and enum values.
+
+Fixed:
+- `/repeat -wWORLD` ignored its world: a bare line in the command (`/repeat -w trek -30 i th b`) went to the
+  front world. The command now sends to WORLD.
+
+- `Interp.IsEnvVar(name)`: whether a variable was imported from the process environment.
+
+Note for clients: a default interpreter imports the process environment as variables (`WithoutEnvironment()`
+turns that off). A client that shows variables to scripts or packages must treat those names as private
+(`IsEnvVar`).
+
 ## v0.0.24 (2026-12-12) — /load -o, and every loaded file is recorded by path
 
 ### core: /load -o (once)

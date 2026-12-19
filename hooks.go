@@ -148,6 +148,7 @@ var hookTable = []HookEventInfo{
 	{Name: "SQUAT_CONNECT", Optional: true, Args: "device, role", Doc: "A remote client (squatter peer) connected and authenticated (optional event, enabled by a client that serves remote peers)."},
 	{Name: "SQUAT_DISCONNECT", Optional: true, Args: "device, role", Doc: "A remote client (squatter peer) disconnected (optional event)."},
 	{Name: "SQUAT_PAIR", Optional: true, Args: "device, role", Doc: "A new remote client was paired (optional event)."},
+	{Name: "VARCHANGE", Optional: true, Args: "name, value", Doc: "A variable changed, at the moment of the /set or /unset. %1 is its name and %2 its new value (empty after /unset). A pattern is matched against \"name value\", so hp* matches a family of names and one name is written \"wrapsize *\". A set to the value a variable already has fires nothing (optional event, enabled by a WaypointMU client; the old value is on the engine bus)."},
 	{Name: "WORLD", Class: HookWorld, Args: "world", Doc: "The foreground world changed. The client may supply a message with FireHookEvent."},
 	{Name: "WORLD_READY", Optional: true, Args: "world", Doc: "A world has connected and its scripts are attached (optional event, enabled by a WaypointMU client)."},
 	{Name: "WORLD_RENAMED", Optional: true, Args: "old, new", Doc: "A world was renamed (/renameworld, or a client's world editor), also while it is connected: its connection, history and the client's per-world data now go by the new name (optional event, enabled by a WaypointMU client)."},

@@ -83,16 +83,18 @@ type Interp struct {
 	dbg                     *dbgState // debug hook (debug.go); nil when none
 	instr                   int64
 	nest                    int
-	asFuncCmd               int    // >0 while a builtin command runs as a function
-	exitReq                 bool   // /exit ran: the enclosing /load stops (see LoadFile)
-	curCmd                  string // name of the running macro, builtin command or function (diagnostics)
-	procWorld               string // the world a running /repeat -w sends its bare lines to ("" = the front world)
-	subWarned, dollarWarned bool   // one-time expression warnings (tf's statics)
-	fnParent                string // the command that was running when the current builtin function was called
-	inEval                  int    // depth of /eval (see warnEval)
-	loadWarned              string // file already warned about for readable passwords
-	quietLoad               int    // depth of /load -q (suppresses 'Loading commands from')
-	loadName                string // file being loaded, and the lines of the logical line being run
+	asFuncCmd               int             // >0 while a builtin command runs as a function
+	exitReq                 bool            // /exit ran: the enclosing /load stops (see LoadFile)
+	curCmd                  string          // name of the running macro, builtin command or function (diagnostics)
+	procWorld               string          // the world a running /repeat -w sends its bare lines to ("" = the front world)
+	varHookDepth            int             // VARCHANGE hooks running inside one another (fireVarChange)
+	envNames                map[string]bool // the variables that came from the process environment (IsEnvVar)
+	subWarned, dollarWarned bool            // one-time expression warnings (tf's statics)
+	fnParent                string          // the command that was running when the current builtin function was called
+	inEval                  int             // depth of /eval (see warnEval)
+	loadWarned              string          // file already warned about for readable passwords
+	quietLoad               int             // depth of /load -q (suppresses 'Loading commands from')
+	loadName                string          // file being loaded, and the lines of the logical line being run
 	loadStart               int
 	loadLine                int
 	userRes                 Value // tf's user_result: the value of the last command that sets one (not /set, /let); what a macro called as a function returns
@@ -164,6 +166,10 @@ func New(h Host, opts ...Option) *Interp {
 	for _, e := range environ(in.noEnv) { // the environment is imported as variables
 		if i := strings.IndexByte(e, '='); i > 0 {
 			in.globals[e[:i]] = Str(e[i+1:])
+			if in.envNames == nil {
+				in.envNames = map[string]bool{}
+			}
+			in.envNames[e[:i]] = true
 		}
 	}
 	for name, sp := range specialVars {

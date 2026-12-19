@@ -103,7 +103,12 @@ func (in *Interp) setGlobal(name string, v Value) bool {
 	case "virtscreen":
 		in.warn("Warning: %s is undocumented, possibly unstable, and may be removed in a future version.", name)
 	}
+	old := ""
+	if o, ok := in.globals[name]; ok {
+		old = o.String()
+	}
 	in.globals[name] = v
+	in.fireVarChange(name, old, v.String())
 	return true
 }
 

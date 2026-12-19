@@ -90,6 +90,7 @@ type termState struct {
 	echoOff  map[string]bool // worlds whose server asked us not to echo
 	snap     map[string]string
 	watch    map[string]bool
+	watchAll bool // report every variable, not only the special and the watched (WatchAllVars)
 	varHooks []func(name, old, new string)
 	polling  bool
 }
@@ -177,10 +178,32 @@ func (in *Interp) OnVarChange(fn func(name, old, new string)) {
 // WatchVar adds a user variable to the set OnVarChange reports.
 func (in *Interp) WatchVar(name string) { in.ts().watch[name] = true }
 
+// WatchAllVars makes OnVarChange report every variable, so a client can follow ones it cannot name in
+// advance. It costs a pass over every variable at each PollVars, which is why it is off by default.
+func (in *Interp) WatchAllVars(on bool) {
+	s := in.ts()
+	s.watchAll = on
+	if on && s.snap != nil {
+		// the variables that exist now are the starting point, not changes
+		for n, v := range in.globals {
+			if _, seen := s.snap[n]; !seen {
+				s.snap[n] = v.String()
+			}
+		}
+	}
+}
+
 func (in *Interp) watchedNames(s *termState) []string {
 	names := make([]string, 0, len(specialVars)+len(s.watch)+8)
 	for n := range specialVars {
 		names = append(names, n)
+	}
+	if s.watchAll {
+		for n := range in.globals {
+			if _, special := specialVars[n]; !special && !s.watch[n] {
+				names = append(names, n)
+			}
+		}
 	}
 	for n := range s.watch {
 		names = append(names, n)
