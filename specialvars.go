@@ -100,7 +100,7 @@ var specialVars = map[string]varSpec{
 	"quitdone":         {"enum", "off", []string{"off", "on"}},
 	"redef":            {"enum", "on", []string{"off", "on"}},
 	"refreshtime":      {"int", "100000", nil},
-	"scroll":           {"enum", "off", []string{"off", "on"}},
+	"scroll":           {"enum", "on", []string{"off", "on"}},
 	"secho":            {"enum", "off", []string{"off", "on"}},
 	"secho_attr":       {"str", "", nil},
 	"shpause":          {"enum", "on", []string{"off", "on"}},
