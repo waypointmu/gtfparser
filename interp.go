@@ -1031,6 +1031,37 @@ func stmtWord(st string) string {
 	return w
 }
 
+// openers counts the /if and /while blocks a statement opens on its own line: its first word and
+// every keyword chained after a condition or a /then, /else, /do ("/while (c) /if x" opens both).
+// The scanners that look for a block's closing /endif or /done count with it, so an inner block
+// begun on the same statement as another is not mistaken for the end of the outer one.
+func openers(st string) (ifs, whiles int) {
+	for n := 0; n < 16; n++ {
+		w, rest := firstWord(st)
+		w = strings.ToLower(w)
+		if p := strings.IndexByte(w, '('); p > 0 {
+			rest = strings.TrimSpace(w[p:] + " " + rest)
+			w = w[:p]
+		}
+		switch w {
+		case "/if", "/while", "/elseif":
+			if w == "/if" {
+				ifs++
+			} else if w == "/while" {
+				whiles++
+			}
+			if _, r, ok := parenExpr(rest); ok {
+				rest = r
+			}
+		case "/else", "/then", "/do":
+		default:
+			return
+		}
+		st = rest
+	}
+	return
+}
+
 func (in *Interp) execIf(stmts []string, i int, rows []int) (Value, int) {
 	var brs []branch
 	track := rows != nil
@@ -1053,9 +1084,8 @@ func (in *Interp) execIf(stmts []string, i int, rows []int) (Value, int) {
 	// a body that begins on the same statement as its condition may itself
 	// open an /if whose /endif must not close this one
 	inline := func(r string) {
-		if stmtWord(r) == "/if" {
-			depth++
-		}
+		ifs, _ := openers(r)
+		depth += ifs
 		addBody(r)
 	}
 	start := func(rest string) {
@@ -1075,8 +1105,9 @@ func (in *Interp) execIf(stmts []string, i int, rows []int) (Value, int) {
 		row = rowAt(rows, j)
 		w := stmtWord(st)
 		switch {
-		case w == "/if":
-			depth++
+		case w == "/if" || w == "/while":
+			ifs, _ := openers(st)
+			depth += ifs
 		case w == "/endif" && depth > 0:
 			depth--
 		case w == "/endif":
@@ -1152,9 +1183,8 @@ func (in *Interp) execWhile(stmts []string, i int, rows []int) (Value, int) {
 	if e, r, ok := parenExpr(rest); ok {
 		cond, isExpr = e, true
 		if r != "" {
-			if stmtWord(r) == "/while" {
-				depth0++
-			}
+			_, wh := openers(r)
+			depth0 += wh
 			add(&body, &bodyRows, r)
 		}
 	} else if strings.TrimSpace(rest) != "" {
@@ -1167,8 +1197,9 @@ func (in *Interp) execWhile(stmts []string, i int, rows []int) (Value, int) {
 		row = rowAt(rows, j)
 		w := stmtWord(s2)
 		switch {
-		case w == "/while":
-			depth++
+		case w == "/while" || w == "/if":
+			_, wh := openers(s2)
+			depth += wh
 		case w == "/done" && depth > 0:
 			depth--
 		case w == "/done":
@@ -1178,6 +1209,8 @@ func (in *Interp) execWhile(stmts []string, i int, rows []int) (Value, int) {
 			inBody = true
 			_, r := firstWord(s2)
 			if r != "" {
+				_, wh := openers(r)
+				depth += wh
 				add(&body, &bodyRows, r)
 			}
 			continue

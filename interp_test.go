@@ -24,6 +24,37 @@ func run(t *testing.T, script string) (*tHost, *Interp) {
 	return h, in
 }
 
+// A /while that opens on the same statement as an /else (and an /if on the same statement as its
+// /while) must keep its own /if .. /endif and /done out of the outer /if's scan. tf-lib's
+// to_active_or_prev_world has this shape; it printed "/done without matching" when the loop was empty.
+func TestIfElseWhileInlineNesting(t *testing.T) {
+	macro := "/def -i pick = /if ( a !~ \"\" ) /echo a%;" +
+		"/else /while ( q !~ \"\" ) /if /try %{q}%; /then /return 1%; /endif%;" +
+		"/done%; /echo none%;" +
+		"/endif"
+	for _, c := range []struct{ name, setup, want string }{
+		{"empty loop", "/set a=\n/set q=", "out:none"},
+		{"first branch", "/set a=x\n/set q=", "out:a"},
+		{"loop runs and returns", "/set a=\n/set q=w\n/def try = /set q=", "out:"},
+	} {
+		h := &tHost{}
+		in := New(h)
+		in.Warn = func(s string) { h.out = append(h.out, "!"+s) }
+		in.Exec(macro)
+		for _, l := range strings.Split(c.setup, "\n") {
+			if strings.HasPrefix(l, "/def") {
+				in.Exec(l)
+			} else {
+				in.ExecFull(l)
+			}
+		}
+		in.ExecFull("/pick")
+		if got := "out:" + strings.Join(h.out, "|"); got != c.want {
+			t.Errorf("%s: got %q want %q", c.name, got, c.want)
+		}
+	}
+}
+
 func TestDocExamples(t *testing.T) {
 	cases := []struct{ name, script, want string }{
 		{"advice", "/def advice = whisper %1 = Let the wookie win.\n/advice R2D2", "sent:whisper R2D2 = Let the wookie win."},
