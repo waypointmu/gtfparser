@@ -1608,3 +1608,13 @@ func braceSelError(sel string) string {
 	}
 	return fmt.Sprintf("unmatched { or illegal character '%c'", sel[i])
 }
+
+// Globals returns every global variable with its value as text (the environment's variables
+// included: IsEnvVar says which they are). A copy: changing it changes nothing.
+func (in *Interp) Globals() map[string]string {
+	out := make(map[string]string, len(in.globals))
+	for k, v := range in.globals {
+		out[k] = v.String()
+	}
+	return out
+}
