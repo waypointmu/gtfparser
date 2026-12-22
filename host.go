@@ -108,6 +108,11 @@ type SocketInfo struct {
 	NewLines   int       // unseen lines
 	OldLines   int       // seen lines still in the background buffer
 	Active     bool      // has unseen text
+	WorldID    string    // the world record's stable id (filled from the world database when the host leaves it empty)
+	ID         string    // the socket's own id, opaque, minted by the host ("" = the host does not use socket ids)
+	Ordinal    int       // 1 for the first socket of a world, 2.. for the others; 0 = the host does not use it
+	Label      string    // what /listsockets shows in the name column ("" = World, or "World (N)" for Ordinal > 1)
+	NoSend     bool      // view-only: sends to this world are refused (see SetWorldNoSend)
 	LastRecv   time.Time // last text received
 	LastSend   time.Time // last text sent
 }
@@ -129,6 +134,7 @@ type ConnectOptions struct {
 	SSL        bool // -x
 	Foreground bool // -f
 	Background bool // -b
+	Another    bool // -a: open an additional socket to a world that already has a live one
 }
 
 // ConnectHost is a WorldHost that honors /connect's options. The world has
@@ -136,6 +142,38 @@ type ConnectOptions struct {
 // Interp's world database; the host reads it with Interp.World.
 type ConnectHost interface {
 	ConnectWith(world string, opts ConnectOptions) error
+}
+
+// AnotherHost is a ConnectHost that can open an additional socket to a world that already has a
+// live one (/connect -a). The Interp world record is shared: the new socket is attached to it
+// (the engine never makes a second record for it). With no live socket for the world it behaves
+// as ConnectWith. A host without it makes /connect -a "not supported by this client"; every other
+// /connect behaves as before.
+type AnotherHost interface {
+	ConnectAnother(world string, opts ConnectOptions) error
+}
+
+// SocketIDHost is an optional extension of WorldHost for hosts that report several sockets for
+// one world (SocketInfo.ID). The engine calls these instead of Disconnect/Foreground when the
+// socket it resolved has a non-empty ID; for sockets without ids the plain WorldHost methods are
+// used exactly as before.
+type SocketIDHost interface {
+	DisconnectSocket(id string) error
+	ForegroundSocket(id string, quiet bool) error
+	// ForegroundSocketID is the id of the socket in the foreground ("" = none or unknown).
+	ForegroundSocketID() string
+	// CurrentSocketID is the id of the socket the running trigger or command belongs to
+	// ("" = unknown: the first socket of the current world is meant).
+	CurrentSocketID() string
+}
+
+// ControlHost is an optional host interface: who controls (is allowed to run game effects on) the
+// session of a world. world may be a socket address ("name#2"). id is the controller's label as the
+// host wants scripts to see it (control() returns it unchanged); mine says this client holds
+// control; ok is false when the world is unknown or the host cannot tell. See control(),
+// control_mine() and the CONTROL hook.
+type ControlHost interface {
+	Controller(world string) (id string, mine bool, ok bool)
 }
 
 // FgHost is a WorldHost that can switch the foreground quietly (/fg -q).

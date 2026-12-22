@@ -116,11 +116,11 @@ Library          telnet      library.example.org                              23
 
 **Status:** see [Status](Status.md) (no host capability needed: the engine keeps the world database)
 
-## /connect [-lqxbf] [world]  and  /connect host port
+## /connect [-lqxbfa] [world]  and  /connect host port
 
 **What it is for:** opening a connection.
 
-**Syntax:** `/connect [-lqxbf] [world]` or `/connect host port`.
+**Syntax:** `/connect [-lqxbfa] [world]` or `/connect host port`. `-a` opens *another* socket to a world that already has a live one (the new socket shares the world record; `/connect -a host port` finds the record of that address and never makes a second one). It is addressed as `world#2` (see [several sockets](Functions-World-and-Connection.md#several-sockets-for-one-world)). It needs a client that supports it (`AnotherHost`); otherwise `/connect: not supported by this client`.
 
 **Arguments/Returns:** connects to a world defined with `/addworld` that is not already open; with no argument the first defined world. If the world has no host and port it creates a "connectionless" socket (a local window). The `host port` form creates a temporary world named `(unnamedN)`, forgotten when closed. Options: `-l` no auto-login, `-q` quiet login, `-x` SSL, `-f` bring to the foreground, `-b` stay in the background (default: foreground when typed at the keyboard, background when run from a background hook). Returns `0` on failure, `1` on immediate success, `2` if name lookup or the network connection is still in progress.
 

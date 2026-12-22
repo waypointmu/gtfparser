@@ -228,7 +228,9 @@ func (in *Interp) sendLine(line string) Value {
 		}
 	}
 	if !in.sendTo(in.procWorld, line) {
-		in.warnNotSent(in.procWorld, line)
+		if !in.WorldNoSend(in.procWorld) {
+			in.warnNotSent(in.procWorld, line)
+		}
 		return Int(0)
 	}
 	return Int(1)
@@ -242,6 +244,9 @@ func (in *Interp) noMacro(name string) { in.FireHookArgs("NOMACRO", name) }
 // the start of the line, so a send that goes to the wrong world can be told from a world that is
 // down. world "" is the current one.
 func (in *Interp) warnNotSent(world, line string) {
+	if in.autoDepth > 0 && in.WorldAutomationPaused(world) {
+		return // paused automation: counted by AutomationSuppressed, not warned
+	}
 	if world == "" {
 		world = in.CurrentWorld()
 	}

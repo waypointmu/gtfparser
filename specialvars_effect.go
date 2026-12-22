@@ -52,7 +52,7 @@ func (in *Interp) sechoLine(world, text string) {
 // sendTo sends text to world ("" = the current one) through the host and,
 // when it went, shows it as %secho asks.
 func (in *Interp) sendTo(world, text string) bool {
-	if !in.Host.Send(world, text) {
+	if !in.hostSend(world, text) {
 		return false
 	}
 	in.sechoLine(world, text)

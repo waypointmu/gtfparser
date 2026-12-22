@@ -10,6 +10,7 @@ package gtfparser
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -34,6 +35,15 @@ type World struct {
 	// redefined, renamed) and is never reused, not even by a world of the same name created later.
 	// It is assigned by the interpreter; a value passed in is ignored.
 	Rev uint64
+	// ID is the world's stable identity (see EnableWorldIDs): opaque, never changed by a rename
+	// or redefinition. "" while ids are off and the host supplied none.
+	ID string
+	// Link is an opaque string the host stores and the engine never interprets (the plan's
+	// link to a record on a relay). It is kept across rename and saved with the state.
+	Link string
+	// Opts holds the /addworld extensions -g<game_type> (key "game_type"), -n<display name>
+	// (key "name") and -o<key>=<value>. The map is shared by copies; do not modify it.
+	Opts map[string]string
 
 	hist *history
 }
@@ -46,6 +56,12 @@ type worldDB struct {
 	def     *World // the "default" world (not in worlds, has no history)
 	cur     string // name of the current world ("" = none)
 	unnamed int
+	ids     bool            // EnableWorldIDs: mint and save ids
+	pending string          // id from a ";;; -i<id>" line, for the next world defined
+	noSend  map[string]bool // fold(name): view-only worlds (SetWorldNoSend); runtime only
+	// autoPaused: worlds whose automation is paused (SetWorldAutomationPaused), and how many sends
+	// that automation tried meanwhile; runtime only
+	autoPaused map[string]int
 }
 
 func fold(s string) string { return strings.ToLower(s) }
@@ -174,7 +190,8 @@ func (in *Interp) DefineWorld(w WorldInfo) bool {
 	if w.Echo {
 		flags += "e"
 	}
-	return in.newWorld(w.Name, w.Type, w.Host, w.Port, w.Character, w.Password, w.MFile, flags, w.SrcHost, w.Temp) != nil
+	return in.newWorldExt(w.Name, w.Type, w.Host, w.Port, w.Character, w.Password, w.MFile, flags, w.SrcHost, w.Temp,
+		&worldExt{ID: w.ID, Link: w.Link, Opts: w.Opts}) != nil
 }
 
 // RemoveWorld deletes a world; the client calls it for a temporary world
@@ -200,6 +217,17 @@ func (in *Interp) WorldClosed(name string) {
 	}
 }
 
+// WorldClosedSocket is WorldClosed for a host that has several sockets per world: the temporary
+// world is forgotten only when no other live socket (any id but closedID) still uses it.
+func (in *Interp) WorldClosedSocket(name, closedID string) {
+	for _, s := range in.sockets() {
+		if strings.EqualFold(s.World, name) && s.State < SockZombie && (closedID == "" || s.ID != closedID) {
+			return
+		}
+	}
+	in.WorldClosed(name)
+}
+
 func (in *Interp) worldInUse(name string) bool {
 	for _, s := range in.sockets() {
 		if strings.EqualFold(s.World, name) && s.State < SockZombie {
@@ -222,7 +250,40 @@ var addworldFlagOK = "xpe"
 // name == "" with temp creates the unnamed world. Returns nil after
 // reporting an error.
 func (in *Interp) newWorld(name, typ, host, port, char, pass, mfile, flags, myhost string, temp bool) *World {
+	return in.newWorldExt(name, typ, host, port, char, pass, mfile, flags, myhost, temp, nil)
+}
+
+// worldExt is what a definition carries beyond TF's addworld() arguments.
+type worldExt struct {
+	ID, Link string
+	Opts     map[string]string
+}
+
+func (in *Interp) newWorldExt(name, typ, host, port, char, pass, mfile, flags, myhost string, temp bool, ext *worldExt) *World {
 	db := &in.ds().wd
+	if db.pending != "" {
+		if ext == nil || ext.ID == "" {
+			e := worldExt{ID: db.pending}
+			if ext != nil {
+				e = *ext
+				e.ID = db.pending
+			}
+			ext = &e
+		}
+		db.pending = ""
+	}
+	if ext != nil && ext.ID != "" {
+		if !idUsable(ext.ID) {
+			in.warn("world %s: illegal world id: %s", name, ext.ID)
+			return nil
+		}
+		for _, x := range db.worlds {
+			if x.ID == ext.ID && !strings.EqualFold(x.Name, name) {
+				in.warn("world %s: id %s already belongs to world %s", name, ext.ID, x.Name)
+				return nil
+			}
+		}
+	}
 	unnamed := name == "" && temp
 	if !unnamed && (name == "" || strings.ContainsRune(name, ' ') || (name[0] == '(' && (host != "" || port != "") && !temp)) {
 		in.warn("illegal world name: %s", name)
@@ -286,8 +347,32 @@ func (in *Interp) newWorld(name, typ, host, port, char, pass, mfile, flags, myho
 		w.Temp = true
 	}
 	w.Charset = in.globals["default_charset"].String()
+	if ext != nil {
+		if ext.ID != "" && w.ID != "" && w.ID != ext.ID {
+			in.warn("world %s: id is immutable, keeping %s", w.Name, w.ID)
+		} else if ext.ID != "" {
+			w.ID = ext.ID
+		}
+		if ext.Link != "" {
+			w.Link = ext.Link
+		}
+		if len(ext.Opts) > 0 {
+			o := map[string]string{}
+			for k, v := range w.Opts {
+				o[k] = v
+			}
+			for k, v := range ext.Opts {
+				o[k] = v
+			}
+			w.Opts = o
+		}
+	}
+	if db.ids && w.ID == "" && w != db.def {
+		w.ID = mintWorldID(db)
+	}
 	bumpRev(w)
-	if !w.Temp {
+	{
+		// Temp worlds notify too (a registry must see the whole lifecycle); /listworlds is unchanged.
 		op := "add"
 		if redef {
 			op = "update"
@@ -305,9 +390,7 @@ func (in *Interp) newWorld(name, typ, host, port, char, pass, mfile, flags, myho
 
 func (in *Interp) nukeWorld(w *World) {
 	db := &in.ds().wd
-	if !w.Temp {
-		defer in.notify("world", "remove", w.Name)
-	}
+	defer in.notify("world", "remove", w.Name)
 	for i, x := range db.worlds {
 		if x == w {
 			db.worlds = append(db.worlds[:i], db.worlds[i+1:]...)
@@ -315,7 +398,9 @@ func (in *Interp) nukeWorld(w *World) {
 		}
 	}
 	in.closeLog(w.hist)
-	in.RemoveWorldMacros(w.Name)                          // remove_world_macros
+	in.RemoveWorldMacros(w.Name) // remove_world_macros
+	delete(in.macs().trigWorld, fold(w.Name))
+	in.dropWorldTermState(w.Name)
 	for _, p := range append([]*Proc(nil), in.procs...) { // kill_procs_by_world
 		if p.World != "" && strings.EqualFold(p.World, w.Name) {
 			in.killProc(p.PID)
@@ -417,9 +502,165 @@ func cmdRenameworld(in *Interp, args string) Value {
 }
 
 // renameWorldRecord renames w (already validated), keeping its connection, history and macros.
+// TODO(plan section 3): per-world state is still keyed by name; stable world ids
+// (a design doc first) would replace moveWorldState/dropWorldTermState with id keys.
+
+// moveWorldState re-keys everything the engine holds per world from was to newn:
+// world-restricted macros, triggers and hooks, procs, and terminal state.
+func (in *Interp) moveWorldState(was, newn string) {
+	for _, m := range in.Macros() {
+		if m.World != "" && strings.EqualFold(m.World, was) {
+			m.World = newn
+		}
+	}
+	if ms := in.macs(); fold(was) != fold(newn) {
+		if l, ok := ms.trigWorld[fold(was)]; ok {
+			delete(ms.trigWorld, fold(was))
+			ms.trigWorld[fold(newn)] = l
+		}
+	}
+	for _, p := range in.procs {
+		if p.World != "" && strings.EqualFold(p.World, was) {
+			p.World = newn
+		}
+	}
+	ts := in.ts()
+	of, nf := fold(was), fold(newn)
+	if of == nf {
+		return
+	}
+	if db := &in.ds().wd; db.noSend[of] {
+		delete(db.noSend, of)
+		db.noSend[nf] = true
+	}
+	if db := &in.ds().wd; db.autoPaused != nil {
+		if n, ok := db.autoPaused[of]; ok {
+			delete(db.autoPaused, of)
+			db.autoPaused[nf] = n
+		}
+	}
+	// the world's own key and its per-socket keys ("name#2", see sockets.go)
+	rekey := func(k string) string { return nf + k[len(of):] }
+	for _, k := range sortedKeys(ts.echoOff) {
+		if sockKeyOf(k, of) && ts.echoOff[k] {
+			delete(ts.echoOff, k)
+			ts.echoOff[rekey(k)] = true
+		}
+	}
+	for _, k := range sortedKeys(ts.more) {
+		if sockKeyOf(k, of) {
+			m := ts.more[k]
+			delete(ts.more, k)
+			ts.more[rekey(k)] = m
+		}
+	}
+	for _, k := range sortedKeys(ts.prompts) {
+		if sockKeyOf(k, of) {
+			p := ts.prompts[k]
+			delete(ts.prompts, k)
+			ts.prompts[rekey(k)] = p
+		}
+	}
+}
+
+// dropWorldTermState forgets the terminal state kept for a deleted world.
+func (in *Interp) dropWorldTermState(name string) {
+	ts := in.ts()
+	k := fold(name)
+	for _, k2 := range sortedKeys(ts.echoOff) {
+		if sockKeyOf(k2, k) {
+			delete(ts.echoOff, k2)
+		}
+	}
+	for _, k2 := range sortedKeys(ts.more) {
+		if sockKeyOf(k2, k) {
+			delete(ts.more, k2)
+		}
+	}
+	for _, k2 := range sortedKeys(ts.prompts) {
+		if sockKeyOf(k2, k) {
+			delete(ts.prompts, k2)
+		}
+	}
+	delete(in.ds().wd.noSend, k)
+	delete(in.ds().wd.autoPaused, k)
+}
+
+// VerifyWorlds reports inconsistencies between the world database and the state keyed by
+// world name: sockets, macros/triggers/hooks, procs and terminal state naming no world.
+// It is read-only and prints nothing.
+func (in *Interp) VerifyWorlds() []string {
+	db := &in.ds().wd
+	known := func(n string) bool {
+		if strings.EqualFold(n, "default") {
+			return true
+		}
+		for _, w := range db.worlds {
+			if strings.EqualFold(w.Name, n) {
+				return true
+			}
+		}
+		return false
+	}
+	var out []string
+	ss := in.sockets()
+	ids := map[string]bool{}
+	ords := map[string]bool{}
+	for _, s := range ss {
+		if !known(s.World) {
+			out = append(out, fmt.Sprintf("socket for world %q has no world record", s.World))
+		}
+		if s.ID != "" {
+			if ids[s.ID] {
+				out = append(out, fmt.Sprintf("duplicate socket id %q", s.ID))
+			}
+			ids[s.ID] = true
+		}
+		if s.Ordinal != 0 {
+			k := fold(s.World) + "#" + strconv.Itoa(s.Ordinal)
+			if ords[k] {
+				out = append(out, fmt.Sprintf("two sockets of world %q have ordinal %d", s.World, s.Ordinal))
+			}
+			ords[k] = true
+		}
+	}
+	for _, m := range in.Macros() {
+		if m.World != "" && !known(m.World) {
+			out = append(out, fmt.Sprintf("macro #%d (%s) restricted to missing world %q", m.ID, m.Name, m.World))
+		}
+	}
+	for _, p := range in.procs {
+		if p.World != "" && !known(p.World) {
+			out = append(out, fmt.Sprintf("process %d restricted to missing world %q", p.PID, p.World))
+		}
+	}
+	ms := in.macs()
+	for _, k := range sortedKeys(ms.trigWorld) {
+		if l := ms.trigWorld[k]; l != nil && l.head != nil && !known(k) {
+			out = append(out, fmt.Sprintf("trigger list for missing world %q", k))
+		}
+	}
+	ts := in.ts()
+	chk := func(kind, k string) {
+		if k != "" && !known(k) && !known(stripSockKey(k)) {
+			out = append(out, fmt.Sprintf("%s state for missing world %q", kind, k))
+		}
+	}
+	for _, k := range sortedKeys(ts.more) {
+		chk("more", k)
+	}
+	for _, k := range sortedKeys(ts.prompts) {
+		chk("prompt", k)
+	}
+	for _, k := range sortedKeys(ts.echoOff) {
+		chk("echo", k)
+	}
+	return out
+}
+
 func (in *Interp) renameWorldRecord(w *World, newn string) {
 	db := &in.ds().wd
-	was := w.Name
+	was, wasTemp := w.Name, w.Temp
 	w.Name = newn
 	w.Temp = false
 	bumpRev(w)
@@ -427,17 +668,11 @@ func (in *Interp) renameWorldRecord(w *World, newn string) {
 		db.cur = newn
 		in.refreshWorldVars()
 	}
-	if ts := in.ts(); ts != nil {
-		if ts.echoOff[was] {
-			delete(ts.echoOff, was)
-			ts.echoOff[newn] = true
-		}
-		if m, ok := ts.more[was]; ok {
-			delete(ts.more, was)
-			ts.more[newn] = m
-		}
-	}
+	in.moveWorldState(was, newn)
 	in.notify("renameworld", was, newn)
+	if wasTemp {
+		in.notify("worldpromote", was, newn)
+	}
 	if i := hookIndex("WORLD_RENAMED"); i >= 0 && in.hookEnabled(i) {
 		in.FireHookArgs("WORLD_RENAMED", was, newn)
 	}
@@ -449,6 +684,7 @@ const (
 	lwTable = 1 << iota
 	lwUnnamed
 	lwShort
+	lwIDs // write ";;; -i<id>" before each world (only /saveworld and WorldDefinitions)
 )
 
 func (w *World) addworldLine() string {
@@ -495,6 +731,13 @@ func (w *World) addworldLine() string {
 	}
 	b.WriteString(")")
 	return b.String()
+}
+
+func (in *Interp) idFlag() int {
+	if in.ds().wd.ids {
+		return lwIDs
+	}
+	return 0
 }
 
 func boolInt(b bool) int {
@@ -561,6 +804,9 @@ func (in *Interp) listWorlds(name, typ func(string) bool, out func(string), flag
 			}
 			out(fmt.Sprintf("%-*s %-*s %-*s %*s", wn, trunc(w.Name, wn), wt, trunc(w.Type, wt), wh, trunc(w.Host, wh), wp, trunc(w.Port, wp)))
 		default:
+			if flags&lwIDs != 0 && w.ID != "" && w != db.def {
+				out(worldIDMarker + w.ID)
+			}
 			out(w.addworldLine())
 		}
 	}
@@ -674,7 +920,7 @@ func cmdSaveworld(in *Interp, args string) Value {
 	}
 	defer f.Close()
 	in.echo(fmt.Sprintf("%% %sing world definitions to %s", verb, name))
-	n := in.listWorlds(nil, nil, func(s string) { fmt.Fprintln(f, s) }, 0, nil)
+	n := in.listWorlds(nil, nil, func(s string) { fmt.Fprintln(f, s) }, in.idFlag(), nil)
 	return Int(int64(n))
 }
 
@@ -682,16 +928,25 @@ func cmdSaveworld(in *Interp, args string) Value {
 
 func (in *Interp) sockets() []SocketInfo {
 	if sh, ok := in.Host.(SocketHost); ok {
-		return sh.Sockets()
+		ss := sh.Sockets()
+		db := &in.ds().wd
+		for i := range ss {
+			if ss[i].WorldID == "" && ss[i].World != "" {
+				if w := db.find(ss[i].World); w != nil {
+					ss[i].WorldID = w.ID
+				}
+			}
+		}
+		return ss
 	}
 	return nil
 }
 
+// sockOf finds the socket a spec addresses (see sockets.go: a world name is its first socket).
 func (in *Interp) sockOf(world string) (SocketInfo, bool) {
-	for _, s := range in.sockets() {
-		if strings.EqualFold(s.World, world) {
-			return s, true
-		}
+	ss := in.sockets()
+	if i, ok := resolveSock(ss, world); ok {
+		return ss[i], true
 	}
 	return SocketInfo{}, false
 }
@@ -701,6 +956,12 @@ func (in *Interp) sockOf(world string) (SocketInfo, bool) {
 func (in *Interp) worldField(name, field string, current bool) string {
 	db := &in.ds().wd
 	var w *World
+	spec := name
+	if db.find(name) == nil {
+		if s, ok := in.sockOf(name); ok { // "name#2" or a socket label
+			name = s.World
+		}
+	}
 	if strings.EqualFold(name, "default") && db.def != nil {
 		w = db.def
 	} else {
@@ -709,7 +970,10 @@ func (in *Interp) worldField(name, field string, current bool) string {
 	if w == nil || name == "" {
 		return ""
 	}
-	s, hasSock := in.sockOf(w.Name)
+	if spec == name {
+		spec = w.Name
+	}
+	s, hasSock := in.sockOf(spec)
 	switch field {
 	case "name", "":
 		return w.Name
@@ -792,7 +1056,7 @@ func (in *Interp) fgName() string {
 }
 
 func cmdConnect(in *Interp, args string) Value {
-	opts, rest, ok := in.scanOpts("/connect", "lqxfb", args)
+	opts, rest, ok := in.scanOpts("/connect", "lqxfba", args)
 	if !ok {
 		return Int(0)
 	}
@@ -809,6 +1073,8 @@ func cmdConnect(in *Interp, args string) Value {
 			co.Foreground = true
 		case 'b':
 			co.Background = true
+		case 'a':
+			co.Another = true
 		}
 	}
 	wh, hasWH := in.worldHost()
@@ -830,7 +1096,15 @@ func cmdConnect(in *Interp, args string) Value {
 		if co.SSL {
 			flags = "x"
 		}
-		w = in.newWorld("", "", host, port, "", "", "", flags, "", true)
+		if co.Another {
+			// another socket to a game that already has a record: attach to that record
+			if r, ok := in.AllocTempWorldFor(host, port, "", co.SSL, true); ok == nil {
+				w = in.ds().wd.find(r.Name)
+			}
+		}
+		if w == nil {
+			w = in.newWorld("", "", host, port, "", "", "", flags, "", true)
+		}
 		if w == nil {
 			return Int(0)
 		}
@@ -846,7 +1120,19 @@ func cmdConnect(in *Interp, args string) Value {
 		}
 	}
 	var err error
-	if ch, ok := in.Host.(ConnectHost); ok {
+	if co.Another {
+		ah, ok := in.Host.(AnotherHost)
+		if !ok {
+			if w.Temp && !in.worldInUse(w.Name) {
+				in.nukeWorld(w)
+			}
+			return in.unsupported("/connect -a")
+		}
+		if in.varOn("quiet") {
+			co.Quiet = true
+		}
+		err = ah.ConnectAnother(w.Name, co)
+	} else if ch, ok := in.Host.(ConnectHost); ok {
 		if in.varOn("quiet") { // %quiet on makes every /connect quiet, as -q does (tf's quietflag)
 			co.Quiet = true
 		}
@@ -858,7 +1144,7 @@ func cmdConnect(in *Interp, args string) Value {
 	}
 	if err != nil {
 		in.warn("/connect: %v", err)
-		if w.Temp {
+		if w.Temp && !(co.Another && in.worldInUse(w.Name)) {
 			in.nukeWorld(w)
 		}
 		return Int(0)
@@ -874,7 +1160,22 @@ func cmdDc(in *Interp, args string) Value {
 	wh, hasWH := in.worldHost()
 	_, hasList := in.Host.(SocketHost)
 	disc := func(world string) bool {
-		if err := wh.Disconnect(world); err != nil {
+		var err error
+		ss := in.sockets()
+		if i, ok := resolveSock(ss, world); ok && (ss[i].ID != "" || !firstOfWorld(ss, i)) {
+			// a socket of its own (host ids), or one that is not the first of its world
+			if h, hok := in.socketIDHost(); hok && ss[i].ID != "" {
+				err = h.DisconnectSocket(ss[i].ID)
+			} else if !firstOfWorld(ss, i) {
+				in.warn("/dc: %s: the client cannot address that socket", world)
+				return false
+			} else {
+				err = wh.Disconnect(world)
+			}
+		} else {
+			err = wh.Disconnect(world)
+		}
+		if err != nil {
 			in.warn("/dc: %v", err)
 			return false
 		}
@@ -883,7 +1184,7 @@ func cmdDc(in *Interp, args string) Value {
 	arg := strings.TrimSpace(args)
 	switch {
 	case arg == "":
-		cur := in.CurrentWorld()
+		cur := in.curSockSpec()
 		if cur == "" || !in.sockLive(cur) {
 			in.warn("/dc: no current socket")
 			return Int(0)
@@ -898,9 +1199,10 @@ func cmdDc(in *Interp, args string) Value {
 		if !hasList {
 			return in.unsupported("/dc -all (the client does not list its sockets)")
 		}
-		for _, s := range in.sockets() {
+		ss := in.sockets()
+		for i, s := range ss {
 			if s.State < SockDead {
-				disc(s.World)
+				disc(specOf(ss, i))
 			}
 		}
 	default:
@@ -960,6 +1262,23 @@ func cmdFg(in *Interp, args string) Value {
 	// go puts world (or no world) in the foreground: 2 if it already is, 1 if
 	// switched, 0 on failure (TF's fg_sock).
 	do := func(world string) Value {
+		if ss := in.sockets(); len(ss) > 0 {
+			if i, ok := resolveSock(ss, world); ok && (ss[i].ID != "" || !firstOfWorld(ss, i)) {
+				if in.isFgSock(ss[i], cur) {
+					return Int(2)
+				}
+				h, hok := in.socketIDHost()
+				if !hok || ss[i].ID == "" {
+					in.warn("/fg: %s: the client cannot address that socket", world)
+					return Int(0)
+				}
+				if err := h.ForegroundSocket(ss[i].ID, quiet); err != nil {
+					in.warn("/fg: %v", err)
+					return Int(0)
+				}
+				return Int(1)
+			}
+		}
 		if strings.EqualFold(world, cur) {
 			return Int(2)
 		}
@@ -993,7 +1312,7 @@ func cmdFg(in *Interp, args string) Value {
 		}
 		i := 0
 		for k, s := range socks {
-			if strings.EqualFold(s.World, cur) {
+			if in.isFgSock(s, cur) {
 				i = k
 			}
 		}
@@ -1010,7 +1329,7 @@ func cmdFg(in *Interp, args string) Value {
 				break
 			}
 		}
-		return do(socks[i].World)
+		return do(specOf(socks, i))
 	}
 	name := strings.TrimSpace(rest)
 	if name == "" {
@@ -1121,15 +1440,15 @@ func cmdListsockets(in *Interp, args string) Value {
 		return Int(0)
 	}
 	var rows []sockRow
-	for _, s := range socks {
-		r := sockRow{s: s}
+	for i, s := range socks {
+		r := sockRow{s: s, spec: specOf(socks, i)}
 		if w, ok := in.World(s.World); ok {
 			r.typ, r.host, r.port, r.char = w.Type, w.Host, w.Port, w.Character
 		}
 		if typeM != nil && !typeM(r.typ) {
 			continue
 		}
-		if nameM != nil && !nameM(s.World) {
+		if nameM != nil && !nameM(s.World) && !nameM(sockLabel(s)) {
 			continue
 		}
 		rows = append(rows, r)
@@ -1150,11 +1469,11 @@ func cmdListsockets(in *Interp, args string) Value {
 	for _, r := range rows {
 		s := r.s
 		if short {
-			in.echo(s.World)
+			in.echo(r.spec)
 			continue
 		}
 		var lb string
-		if strings.EqualFold(s.World, fg) {
+		if in.isFgSock(s, fg) {
 			lb = fmt.Sprintf("%8s", "fg")
 		} else if nold := s.OldLines; nold > 0 {
 			var a, b string
@@ -1202,20 +1521,21 @@ func cmdListsockets(in *Interp, args string) Value {
 			}
 		}
 		star := byte(' ')
-		if strings.EqualFold(s.World, cur) {
+		if in.isCurSock(s, cur) {
 			star = '*'
 		}
 		px := byte(' ')
 		if s.Proxy {
 			px = 'P'
 		}
-		in.echo(fmt.Sprintf("%c%c%c %s %s %-*.*s %-*.*s %s", star, state, px, lb, idle, typeW, typeW, r.typ, nameW, nameW, s.World, addr))
+		in.echo(fmt.Sprintf("%c%c%c %s %s %-*.*s %-*.*s %s", star, state, px, lb, idle, typeW, typeW, r.typ, nameW, nameW, sockLabel(s), addr))
 	}
 	return Int(int64(len(rows)))
 }
 
 type sockRow struct {
 	s                     SocketInfo
+	spec                  string
 	typ, host, port, char string
 }
 
@@ -1225,7 +1545,7 @@ func (in *Interp) sockArgWorld(a []Value) string {
 	if len(a) > 0 && a[0].String() != "" {
 		return a[0].String()
 	}
-	return in.CurrentWorld()
+	return in.curSockSpec()
 }
 
 func fnIsOpenConnected(open bool) fn {
@@ -1250,7 +1570,22 @@ func fnIsOpenConnected(open bool) fn {
 	}
 }
 
-func fnFgWorld(in *Interp, a []Value) (Value, error) { return Str(in.fgName()), nil }
+// fg_world(): the foreground world's name; when the foreground socket is not the first of its
+// world, its address ("name#N") so the answer can be handed back to /fg, /dc and friends.
+func fnFgWorld(in *Interp, a []Value) (Value, error) {
+	name := in.fgName()
+	if h, ok := in.socketIDHost(); ok && name != "" {
+		if id := h.ForegroundSocketID(); id != "" {
+			ss := in.sockets()
+			for i, s := range ss {
+				if s.ID == id && strings.EqualFold(s.World, name) {
+					return Str(specOf(ss, i)), nil
+				}
+			}
+		}
+	}
+	return Str(name), nil
+}
 
 func dtimeSince(now, then time.Time) Value {
 	d := now.Sub(then)
@@ -1416,9 +1751,29 @@ func (in *Interp) PutWorld(w WorldInfo) (WorldInfo, error) {
 	db := &in.ds().wd
 	cur := db.find(w.Name)
 	redef := cur != nil
+	if w.ID != "" {
+		if !idUsable(w.ID) {
+			return WorldInfo{}, &worldErr{ErrWorldInvalid, "illegal world id: " + w.ID}
+		}
+		for _, x := range db.worlds {
+			if x.ID == w.ID && x != cur {
+				return WorldInfo{}, &worldErr{ErrWorldInvalid, "duplicate world id: " + w.ID}
+			}
+		}
+		if cur != nil && cur.ID != "" && cur.ID != w.ID {
+			return WorldInfo{}, &worldErr{ErrWorldInvalid, "world id is immutable: " + cur.ID}
+		}
+	}
 	if cur == nil {
 		cur = &World{hist: &history{}}
 		db.worlds = append(db.worlds, cur)
+	}
+	if w.ID != "" {
+		cur.ID = w.ID
+	}
+	cur.Link, cur.Opts = w.Link, w.Opts
+	if db.ids && cur.ID == "" {
+		cur.ID = mintWorldID(db)
 	}
 	cur.Name, cur.Type, cur.Host, cur.Port = w.Name, w.Type, w.Host, w.Port
 	cur.Character, cur.Password, cur.MFile, cur.SrcHost = w.Character, w.Password, w.MFile, w.SrcHost
@@ -1481,7 +1836,7 @@ func (in *Interp) RenameWorld(old, newName string) (WorldInfo, error) {
 // temporary worlds excluded.
 func (in *Interp) WorldDefinitions() []string {
 	var out []string
-	in.listWorlds(nil, nil, func(s string) { out = append(out, s) }, 0, nil)
+	in.listWorlds(nil, nil, func(s string) { out = append(out, s) }, in.idFlag(), nil)
 	return out
 }
 

@@ -86,6 +86,7 @@ type Interp struct {
 	asFuncCmd               int             // >0 while a builtin command runs as a function
 	exitReq                 bool            // /exit ran: the enclosing /load stops (see LoadFile)
 	curCmd                  string          // name of the running macro, builtin command or function (diagnostics)
+	autoDepth               int             // > 0 while a trigger, hook or timer body runs (SetWorldAutomationPaused)
 	procWorld               string          // the world a running /repeat -w sends its bare lines to ("" = the front world)
 	varHookDepth            int             // VARCHANGE hooks running inside one another (fireVarChange)
 	envNames                map[string]bool // the variables that came from the process environment (IsEnvVar)

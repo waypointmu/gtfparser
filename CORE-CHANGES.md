@@ -9,6 +9,15 @@ mid-task.
 Format: `## vX.Y.Z (date) — summary`, then `Added` / `Changed` / `Fixed` /
 `Breaking` (and what a client must do).
 
+## Unreleased (2026-12-21) — automation pause for a world
+
+Added (inert until a client calls it):
+- `Interp.SetWorldAutomationPaused(name, on)`, `WorldAutomationPaused(name)`, `AutomationSuppressed(name)`. While
+  a world is paused, a line that a trigger, a hook or a timer (/repeat, /quote), or a macro they call, tries to
+  send is held back quietly (counted, no warning). Typed lines and the aliases they run still go out; gag, hilite
+  and substitution are not affected. For a client whose session another client controls (design doc 38, section 3).
+  Runtime state: follows a rename, dropped on delete, not saved.
+
 ## Unreleased (2026-12-19) — /repeat -w sends to its world, VARCHANGE, WatchAllVars
 
 Added (nothing existing changes meaning; each is off or inert until a client asks):

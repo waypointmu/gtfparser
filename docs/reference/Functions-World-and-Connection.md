@@ -214,3 +214,46 @@ With the world open (host-dependent), the line runs through triggers as if recei
 
 - [Commands-Worlds-and-Connections](Commands-Worlds-and-Connections.md): `/connect`, `/dc`, `/fg`, `/listworlds`, `/listsockets`.
 - Telnet-level data from a connected world: [Functions-Protocol](Functions-Protocol.md) (`gmcp()`, `msdp()`, `atcp()`, `option102()`).
+
+## Several sockets for one world
+
+A client may hold more than one connection to the same world record (`/connect -a`, see [/connect](Commands-Worlds-and-Connections.md#connect--lqxbf-world--and--connect-host-port)). The world's macros, triggers, history, prompt and `world_info()` fields are shared; each socket has its own state and is addressed with a *socket spec*:
+
+| Spec | Means |
+|------|-------|
+| `Cave` | the first socket of that world (as tf's first match). This is the only form a client without socket ids ever receives. |
+| `Cave#2` | the socket with ordinal 2 (ordinals count from 1; a client that reports none: the second socket of that world, in list order) |
+| `Cave (2)` or the client's own label | the socket with that label, ignoring case |
+
+A spec is accepted wherever a world is: `/fg`, `/dc`, `is_connected()`, `is_open()`, `idle()`, `sidle()`, `nactive()`, `world_info()`, `control()` and `control_mine()`. A world whose name is itself the exact name of a socket's world always means the first socket. With the argument left out, the *current socket* is meant: the client's current socket when it belongs to the current world, else the first socket of the current world. `fg_world()` answers the world's name, or its spec (`Cave#2`) when the socket in front is not the first of its world, so the answer can be passed straight to `/fg` or `/dc`. `/listsockets` lists every socket; the name column shows the world, and `Cave (2)` (or the client's label) for the others; `/listsockets -s` prints the specs. With one socket per world nothing here changes. A client that does not number its sockets answers `/dc Cave#2` and `/fg Cave#2` with a warning and does nothing.
+
+Per world, shared by the sockets: the definition, history, macros, triggers and hooks restricted with `-w`, `/repeat -w`, the view-only mark. Per socket (kept by the client under the key `Cave#2` for the sockets after the first): the paging state, the prompt and the echo-off state. Rename and delete carry or drop these keys with the world.
+
+## control([world])
+
+**What it is for:** finding out who holds control of a session shared by several clients (the one whose scripts may run game effects).
+
+**Syntax:** `control()` or `control(world)`; `world` is a socket spec.
+
+**Arguments/Returns:** the label of the current controller as the client names it, an empty string when nobody holds control, the world is unknown, or the client does not share sessions.
+
+**Gotchas:** The `CONTROL` hook (args: controller, previous controller, reason) tells you when it changes; only the client fires it, never game text.
+
+**Status:** see [Status](Status.md) (host capability: `ControlHost`)
+
+## control_mine([world])
+
+**What it is for:** guarding a game effect so it runs only on the client in control.
+
+**Syntax:** `control_mine()` or `control_mine(world)`.
+
+**Arguments/Returns:** `1` when this client holds control, `0` when another does or the world is unknown. `1` when the client has no `ControlHost` (a client that does not share sessions always controls).
+
+```tf
+/echo control=[$[control()]] mine=$[control_mine()]
+```
+```output
+control=[] mine=1
+```
+
+**Status:** see [Status](Status.md) (host capability: `ControlHost`)

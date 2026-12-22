@@ -85,6 +85,7 @@ var hookTable = []HookEventInfo{
 			}
 			return "% Connected to " + arg(a, 0) + "."
 		}},
+	{Name: "CONTROL", Optional: true, Args: "controller, previous, reason", Doc: "Control of a session moved: %1 is the new controller's label (empty when nobody holds control), %2 the previous one and %3 the reason the host gives (for example assume, release, dropped, takeover, returned). Fired only by the host, from its own control state, through FireHookArgs, never from game text: a game line that looks like a control notice does nothing. Use control() and control_mine() to ask who holds control (optional event, enabled by a WaypointMU client)."},
 	{Name: "DISCONNECT", Class: HookWorld, XSock: true, Args: "world [reason...]",
 		Doc: "The server closed the connection, or the client's disconnect command ran (not /dc). Default message: '% Connection to <world> closed: <reason>.' / 'closed by foreign host.'",
 		msg: func(a []string) string {

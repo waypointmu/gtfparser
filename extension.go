@@ -206,7 +206,7 @@ func (in *Interp) Echo(text string) { in.echo(text) }
 func (in *Interp) Warnf(format string, a ...any) { in.warn(format, a...) }
 
 // Send sends a line to a world through the host ("" = the current world).
-func (in *Interp) Send(world, text string) bool { return in.Host.Send(world, text) }
+func (in *Interp) Send(world, text string) bool { return in.hostSend(world, text) }
 
 // Allow checks a privileged operation against /restrict and the client's
 // Policy, warning when it is refused. Handlers that do something privileged

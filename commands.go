@@ -467,7 +467,10 @@ func (in *Interp) LoadFile(path string) error {
 	exited, failed := false, false
 	oldName, oldStart, oldLine, oldCmd := in.loadName, in.loadStart, in.loadLine, in.curCmd
 	in.loadName, in.curCmd = path, ""
-	defer func() { in.loadName, in.loadStart, in.loadLine, in.curCmd = oldName, oldStart, oldLine, oldCmd }()
+	defer func() {
+		in.loadName, in.loadStart, in.loadLine, in.curCmd = oldName, oldStart, oldLine, oldCmd
+		in.ds().wd.pending = ""
+	}()
 	lineNo, startNo, lastCmdLine := 0, 0, 0
 	newCmd := true
 	for sc.Scan() && !exited {
@@ -475,6 +478,12 @@ func (in *Interp) LoadFile(path string) error {
 		lineNo++
 		if newCmd {
 			startNo = lineNo
+		}
+		if strings.HasPrefix(l, worldIDMarker) {
+			// ";;; -i<id>" before a world line: the id of the next world defined (see EnableWorldIDs)
+			if f := strings.Fields(l[len(worldIDMarker):]); len(f) > 0 && idUsable(strings.Trim(f[0], `"`)) {
+				in.ds().wd.pending = strings.Trim(f[0], `"`)
+			}
 		}
 		if l != "" && (l[0] == ';' || l[0] == '#') {
 			continue // a comment: ';' or '#' in the first column (also inside a continued line)

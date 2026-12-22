@@ -109,6 +109,8 @@ either `user` or `script`; `PANEL_ATTENTION` (args: panel, level) fires when a p
 attention instead of taking focus. They are off until the client calls
 `in.EnableHookEvents("PANEL_FOCUS", "PANEL_OPEN", "PANEL_CLOSE", "PANEL_ATTENTION")`.
 
+`CONTROL` (args: controller, previous controller, reason) is the optional event a client fires when control of a shared session moves (a viewer assumed it, the controller released or dropped, control returned to the holder). Off until `in.EnableHookEvents("CONTROL")`; the client fires it with `FireHookArgs` from its own control state, so a game line that looks like a control notice never fires it. Scripts ask with `control()` and `control_mine()` (host interface `ControlHost`).
+
 `HookEvents()` returns the table (with `Doc` and `Args`) programmatically.
 `/def -hBACKGROUND` is accepted as a name for BGTRIG.
 

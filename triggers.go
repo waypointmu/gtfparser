@@ -353,7 +353,7 @@ func (in *Interp) trigInsert(m *Macro) {
 	ms := in.macs()
 	l := &ms.trigGlobal
 	if m.World != "" {
-		k := strings.ToLower(m.World)
+		k := fold(m.World)
 		wl := ms.trigWorld[k]
 		if wl == nil {
 			wl = &mlist{}
@@ -453,7 +453,9 @@ func (r *matchReq) hookName() string {
 func (in *Interp) findAndRun(rq *matchReq) int {
 	ms := in.macs()
 	ms.matchDepth++
+	in.autoDepth++
 	ran := in.findAndRun1(rq, ms)
+	in.autoDepth--
 	ms.matchDepth--
 	if ms.matchDepth == 0 && len(ms.dead) > 0 {
 		in.nukeDead()
@@ -468,7 +470,7 @@ func (in *Interp) findAndRun1(rq *matchReq, ms *macState) (ran int) {
 	} else {
 		gnode = ms.trigGlobal.head
 		if rq.world != "" {
-			if wl := ms.trigWorld[strings.ToLower(rq.world)]; wl != nil {
+			if wl := ms.trigWorld[fold(rq.world)]; wl != nil {
 				wnode = wl.head
 			}
 		} else if len(ms.trigWorld) > 0 {

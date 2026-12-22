@@ -407,7 +407,7 @@ func (in *Interp) LocalEcho(world string) bool {
 	if world == "" {
 		world = in.curWorld()
 	}
-	return !in.ts().echoOff[world]
+	return !in.ts().echoOff[fold(world)]
 }
 
 // SetLocalEcho records the result of echo negotiation for world; a client calls
@@ -415,9 +415,9 @@ func (in *Interp) LocalEcho(world string) bool {
 func (in *Interp) SetLocalEcho(world string, on bool) {
 	s := in.ts()
 	if on {
-		delete(s.echoOff, world)
+		delete(s.echoOff, fold(world))
 	} else {
-		s.echoOff[world] = true
+		s.echoOff[fold(world)] = true
 	}
 }
 
@@ -463,9 +463,9 @@ func (in *Interp) displayWorld() string { return in.curWorld() }
 // is on (the default), the shared display otherwise.
 func (in *Interp) moreKey(world string) string {
 	if world == "" || !in.varOn("virtscreen") {
-		return in.displayWorld()
+		return fold(in.displayWorld())
 	}
-	return world
+	return fold(world)
 }
 
 func (in *Interp) moreFor(world string) *MoreState {
@@ -583,7 +583,7 @@ func fnNactiveMore(in *Interp, a []Value) (Value, error) {
 	count := 0
 	s := in.ts()
 	for k, m := range s.more {
-		if m.Active && k != in.displayWorld() {
+		if m.Active && k != fold(in.displayWorld()) {
 			count++
 		}
 	}
@@ -682,7 +682,7 @@ func (in *Interp) PromptText(world string) string {
 	if world == "" {
 		world = in.curWorld()
 	}
-	return in.ts().prompts[world]
+	return in.ts().prompts[fold(world)]
 }
 
 // SetPrompt sets world's prompt (what prompt() does for the current world).
@@ -690,7 +690,7 @@ func (in *Interp) SetPrompt(world, text string) {
 	if world == "" {
 		world = in.curWorld()
 	}
-	in.ts().prompts[world] = text
+	in.ts().prompts[fold(world)] = text
 	if h, ok := in.Host.(PromptHost); ok {
 		h.SetPrompt(world, text)
 	}

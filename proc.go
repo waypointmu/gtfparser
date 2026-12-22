@@ -294,7 +294,8 @@ func (in *Interp) RunDue() {
 func (in *Interp) stepProc(p *Proc) {
 	old := in.curCmd
 	in.curCmd = "" // processes run from the main loop, under no command
-	defer func() { in.curCmd = old }()
+	in.autoDepth++
+	defer func() { in.curCmd = old; in.autoDepth-- }()
 	if p.origin != "" {
 		in.pushOrigin(p.origin) // a process keeps the origin that started it
 		defer in.popOrigin()

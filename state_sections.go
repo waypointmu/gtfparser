@@ -526,20 +526,23 @@ type sHist struct {
 }
 
 type sWorld struct {
-	Name      bs     `json:"name"`
-	Type      bs     `json:"type,omitempty"`
-	Host      bs     `json:"host,omitempty"`
-	Port      bs     `json:"port,omitempty"`
-	Character bs     `json:"char,omitempty"`
-	Password  bs     `json:"pass,omitempty"`
-	MFile     bs     `json:"mfile,omitempty"`
-	SrcHost   bs     `json:"src,omitempty"`
-	Charset   bs     `json:"charset,omitempty"`
-	NoProxy   bool   `json:"noproxy,omitempty"`
-	SSL       bool   `json:"ssl,omitempty"`
-	Echo      bool   `json:"echo,omitempty"`
-	Temp      bool   `json:"temp,omitempty"`
-	Hist      *sHist `json:"hist,omitempty"`
+	Name      bs            `json:"name"`
+	Type      bs            `json:"type,omitempty"`
+	Host      bs            `json:"host,omitempty"`
+	Port      bs            `json:"port,omitempty"`
+	Character bs            `json:"char,omitempty"`
+	Password  bs            `json:"pass,omitempty"`
+	MFile     bs            `json:"mfile,omitempty"`
+	SrcHost   bs            `json:"src,omitempty"`
+	Charset   bs            `json:"charset,omitempty"`
+	NoProxy   bool          `json:"noproxy,omitempty"`
+	SSL       bool          `json:"ssl,omitempty"`
+	Echo      bool          `json:"echo,omitempty"`
+	Temp      bool          `json:"temp,omitempty"`
+	ID        string        `json:"id,omitempty"`
+	Link      bs            `json:"link,omitempty"`
+	Opts      map[string]bs `json:"opts,omitempty"`
+	Hist      *sHist        `json:"hist,omitempty"`
 }
 
 type sWorlds struct {
@@ -595,7 +598,13 @@ func decHist(s *sHist) (*history, string, error) {
 func encWorld(w *World, withHist bool) sWorld {
 	sw := sWorld{Name: bs(w.Name), Type: bs(w.Type), Host: bs(w.Host), Port: bs(w.Port), Character: bs(w.Character),
 		Password: bs(w.Password), MFile: bs(w.MFile), SrcHost: bs(w.SrcHost), Charset: bs(w.Charset),
-		NoProxy: w.NoProxy, SSL: w.SSL, Echo: w.Echo, Temp: w.Temp}
+		NoProxy: w.NoProxy, SSL: w.SSL, Echo: w.Echo, Temp: w.Temp, ID: w.ID, Link: bs(w.Link)}
+	if len(w.Opts) > 0 {
+		sw.Opts = map[string]bs{}
+		for k, v := range w.Opts {
+			sw.Opts[k] = bs(v)
+		}
+	}
 	if withHist {
 		sw.Hist = encHist(w.hist, nil)
 		if sw.Hist == nil {
@@ -621,7 +630,13 @@ func secSaveWorlds(in *Interp, c *saveCtx) any {
 func decWorld(sw sWorld, ld *stLoad) (*World, error) {
 	w := &World{Name: string(sw.Name), Type: string(sw.Type), Host: string(sw.Host), Port: string(sw.Port),
 		Character: string(sw.Character), Password: string(sw.Password), MFile: string(sw.MFile),
-		SrcHost: string(sw.SrcHost), Charset: string(sw.Charset), NoProxy: sw.NoProxy, SSL: sw.SSL, Echo: sw.Echo, Temp: sw.Temp}
+		SrcHost: string(sw.SrcHost), Charset: string(sw.Charset), NoProxy: sw.NoProxy, SSL: sw.SSL, Echo: sw.Echo, Temp: sw.Temp, ID: sw.ID, Link: string(sw.Link)}
+	if len(sw.Opts) > 0 {
+		w.Opts = map[string]string{}
+		for k, v := range sw.Opts {
+			w.Opts[k] = string(v)
+		}
+	}
 	if sw.Hist != nil {
 		h, log, err := decHist(sw.Hist)
 		if err != nil {
@@ -674,7 +689,7 @@ func secApplyWorlds(in *Interp, ld *stLoad) {
 		in.dropLog(w.hist)
 	}
 	b := &ld.worlds
-	d.wd = worldDB{worlds: b.worlds, def: b.def, cur: b.cur, unnamed: b.unnamed}
+	d.wd = worldDB{worlds: b.worlds, def: b.def, cur: b.cur, unnamed: b.unnamed, ids: d.wd.ids, noSend: d.wd.noSend, autoPaused: d.wd.autoPaused}
 }
 
 // ---------------------------------------------------------------- input and other histories
@@ -1057,9 +1072,12 @@ func secDecTerminal(in *Interp, v int, raw json.RawMessage, ld *stLoad) error {
 	ld.term = t
 	ld.prompts = map[string]string{}
 	for _, p := range t.Prompts {
-		ld.prompts[string(p.N)] = string(p.S)
+		ld.prompts[fold(string(p.N))] = string(p.S)
 	}
-	ld.echoOff = boolSet(t.EchoOff)
+	ld.echoOff = map[string]bool{}
+	for k := range boolSet(t.EchoOff) {
+		ld.echoOff[fold(k)] = true
+	}
 	ld.status = statusState{lastVar: string(t.LastVar), warned: boolSet(t.Warned)}
 	for i, row := range t.Rows {
 		for _, f := range row {
