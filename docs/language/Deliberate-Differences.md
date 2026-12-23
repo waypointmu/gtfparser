@@ -12,7 +12,7 @@ embedding it is not either, so `/version` and `%version` report the host's appli
 
 | Script | TinyFugue: | gtfparser: |
 |---|---|---|
-| `/version` | `% TinyFugue version 5.0 beta 8.` / `% Copyright (C) ...` | `% WaypointMU 0.4.5-beta.3 (desktop)` / `% Copyright (C) 2026 Rick Bird.` / `% engine v0.4.6, gtfparser v0.2.2, TinyFugue 5.0 beta 8 script compatibility`; with no host identity the first line is `% gtfparser v0.2.2` |
+| `/version` | `% TinyFugue version 5.0 beta 8.` / `% Copyright (C) ...` | `% WaypointMU version 0.4.5-beta.3 [main:758bb3d] (desktop).` / `% Copyright (C) 2026 Rick Bird.` / `% Engine: waypointmu 0.4.6, gtfparser v0.2.3.`; with no host identity the first line is `% gtfparser v0.2.3`. The tf language level is `/ver` and `%TFVERSION` |
 | `/test version` | `TinyFugue version 5.0 beta 8` | the first line above, without `%` |
 | `/test app_version` | (no such variable) | the host's version, else the library's |
 | `/ver`, `%TFVERSION` | `5.0 beta 8` | `5.0 beta 8` (the language level scripts give `/vercmp`: unchanged) |

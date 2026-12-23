@@ -8,7 +8,7 @@ import (
 // libraryVersion is this library's own version, the fallback when the host
 // gives no application identity and Go recorded no module version. Keep it at
 // the release being prepared.
-const libraryVersion = "0.2.2"
+const libraryVersion = "0.2.3"
 
 // TFVersion is the TinyFugue release the language is compatible with: what
 // %TFVERSION holds and /ver returns, so scripts written for tf can test it.
@@ -21,6 +21,14 @@ const modulePath = "github.com/waypointmu/gtfparser"
 // Version returns the library's own version: the module version the host
 // program was built with when Go recorded one, else the number declared here.
 func Version() string {
+	if v := buildVersion(); v != "" {
+		return v
+	}
+	return libraryVersion
+}
+
+// buildVersion is the module version Go recorded for this library, or "".
+func buildVersion() string {
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		if bi.Main.Path == modulePath {
 			if v := cleanModVersion(bi.Main.Version); v != "" {
@@ -38,7 +46,7 @@ func Version() string {
 			}
 		}
 	}
-	return libraryVersion
+	return ""
 }
 
 func cleanModVersion(v string) string {
@@ -54,8 +62,8 @@ type Identity struct {
 	Name    string // the application, "WaypointMU"
 	Version string // its release, "0.4.5-beta.3"
 	Variant string // optional, "desktop", "web", "headless"
-	Source  string // optional build detail, "main:758bb3d"
-	Engine  string // optional: the host's engine, "engine v0.4.6", ahead of the library on /version's last line
+	Source  string // optional build detail, "main:758bb3d" (in /version, not in %version)
+	Engine  string // optional: the host's engine, "waypointmu 0.4.6", ahead of the library on /version's last line
 }
 
 // WithIdentity tells the interpreter which application it runs in.
@@ -65,7 +73,7 @@ func WithIdentity(id Identity) Option { return func(in *Interp) { in.ident = id 
 // %app_name and %app_version. With no Version, %app_version is the library's.
 func (in *Interp) SetIdentity(id Identity) {
 	in.ident = id
-	in.globals["version"] = Str(in.identityLine())
+	in.globals["version"] = Str(in.identityVar(false))
 	in.globals["app_name"] = Str(id.Name)
 	if id.Version != "" {
 		in.globals["app_version"] = Str(id.Version)
@@ -74,9 +82,20 @@ func (in *Interp) SetIdentity(id Identity) {
 	}
 }
 
-// identityLine is the first line /version prints, and the value of %version:
-// "WaypointMU 0.4.5-beta.3 (desktop)", or "gtfparser v0.2.1" with no host identity.
+// identityLine is the first line /version prints:
+// "WaypointMU version 0.4.5-beta.3 [main:758bb3d] (desktop).", or
+// "gtfparser v0.2.3" with no host identity. Parts that are empty are left out.
 func (in *Interp) identityLine() string {
+	id := in.ident
+	if id.Name == "" && id.Version == "" {
+		return "gtfparser v" + Version()
+	}
+	return in.identityVar(true) + "."
+}
+
+// identityVar is %version: the identity line without the build source and
+// the closing period ("WaypointMU version 0.4.5-beta.3 (desktop)").
+func (in *Interp) identityVar(withSource bool) string {
 	id := in.ident
 	if id.Name == "" && id.Version == "" {
 		return "gtfparser v" + Version()
@@ -86,24 +105,28 @@ func (in *Interp) identityLine() string {
 		if s != "" {
 			s += " "
 		}
-		s += id.Version
+		s += "version " + id.Version
+	}
+	if withSource && id.Source != "" {
+		s += " [" + id.Source + "]"
 	}
 	if id.Variant != "" {
 		s += " (" + id.Variant + ")"
 	}
-	if id.Source != "" {
-		s += " [" + id.Source + "]"
-	}
 	return s
 }
 
-// engineLine is the last line of /version: the engine and library versions
-// and the script compatibility level.
+// engineLine is the last line of /version: the host's engine and the
+// library's version, "Engine: waypointmu 0.4.6, gtfparser v0.2.3." (a build
+// without a module version says "(devel)"). The tf language level is not
+// shown; /ver and %TFVERSION hold it.
 func (in *Interp) engineLine() string {
-	var parts []string
-	if in.ident.Engine != "" {
-		parts = append(parts, in.ident.Engine)
+	lib := "gtfparser (devel)"
+	if v := buildVersion(); v != "" {
+		lib = "gtfparser v" + v
 	}
-	parts = append(parts, "gtfparser v"+Version(), "TinyFugue "+TFVersion+" script compatibility")
-	return strings.Join(parts, ", ")
+	if in.ident.Engine != "" {
+		return "Engine: " + in.ident.Engine + ", " + lib + "."
+	}
+	return "Engine: " + lib + "."
 }
