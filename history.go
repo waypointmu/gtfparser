@@ -162,7 +162,15 @@ func (in *Interp) RecordWorldLineAttr(world, line, attrs string) {
 // RecordWorldLineStyled is RecordWorldLineAttr that keeps styled, the line as the client displayed
 // it, for /recall to hand back to the host (RecallHost).
 func (in *Interp) RecordWorldLineStyled(world, line, attrs string, styled any) {
-	l := HistLine{Text: line, Attrs: attrs, Time: in.now(), Styled: styled}
+	in.RecordWorldLineAt(world, line, attrs, styled, time.Time{})
+}
+
+// RecordWorldLineAt is RecordWorldLineStyled for a line received at t (a replayed one; zero: now).
+func (in *Interp) RecordWorldLineAt(world, line, attrs string, styled any, t time.Time) {
+	if t.IsZero() {
+		t = in.now()
+	}
+	l := HistLine{Text: line, Attrs: attrs, Time: t, Styled: styled}
 	if h := in.worldHistory(world); h != nil {
 		in.record(h, l)
 	}
