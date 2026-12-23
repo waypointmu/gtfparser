@@ -27,6 +27,9 @@ type dataState struct {
 	lm limitState
 	lg logState
 	wd worldDB
+	// xhist are the histories of worlds a client holds that have no world record (a relay's world
+	// the client runs the scripts of): AddHistoryWorld, and /recall -w, /histsize -w and /log -w find them
+	xhist map[string]*history
 	w  watchState
 	ft map[string]bool // features declared by the client (see SetFeature)
 

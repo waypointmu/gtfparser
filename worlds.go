@@ -85,6 +85,9 @@ func (in *Interp) worldHistory(name string) *history {
 	if w := in.ds().wd.find(name); w != nil && name != "" {
 		return w.hist
 	}
+	if name != "" {
+		return in.ds().xhist[name]
+	}
 	return nil
 }
 

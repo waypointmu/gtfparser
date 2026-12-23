@@ -9,6 +9,18 @@ mid-task.
 Format: `## vX.Y.Z (date) — summary`, then `Added` / `Changed` / `Fixed` /
 `Breaking` (and what a client must do).
 
+## Unreleased (2026-12-22) — histories of worlds without a record, styled recall
+
+Added (inert until a client calls it):
+- `Interp.AddHistoryWorld(name)` / `RemoveHistoryWorld(name)`: a world the client holds without a world record (a
+  relay's world whose scripts run in the client) gets a history of its own. `RecordWorldLine*` keeps its lines
+  there; with that world current `/recall` reads it (before: it fell back to the global history, which holds every
+  world's and the client's own lines); `/recall -w<name>`, `/histsize -w`, `/log -w` name it.
+- `Interp.SeedHistory(world, lines)`: restored lines go before the ones held (a client's kept history).
+- `HistLine.Styled` and `Interp.RecordWorldLineStyled`: the line as the client displayed it, opaque to the core.
+- `RecallHost` (optional): `/recall` hands each recalled line to `EchoRecalled(prefix, line)` when the output is
+  the screen, so a client shows it with its colours and in its normal output style. Without it, `Echo(prefix+text)`.
+
 ## Unreleased (2026-12-21) — automation pause for a world
 
 Added (inert until a client calls it):

@@ -17,6 +17,18 @@ type HistLine struct {
 	Text  string
 	Time  time.Time
 	Attrs string // display attributes in TF's letter notation ("g" gagged, "G" not recorded, "L" not logged, ...)
+	// Styled is the line as the client displayed it (colours and styles), opaque to the core: set by
+	// RecordWorldLineStyled and handed back to the host when /recall prints the line (RecallHost).
+	// Text stays the plain text that matching, logging and the -t/-# options work on.
+	Styled any
+}
+
+// RecallHost is an optional extension of Host: /recall prints each recalled line through it, so a
+// client can show the line as it was displayed (l.Styled) and in its normal output style, not as
+// its own message. prefix is what /recall puts before the text (-# numbers, -t times). A host
+// without it gets prefix+l.Text through Echo. Not used while output is captured (a pipe, $(...)).
+type RecallHost interface {
+	EchoRecalled(prefix string, l HistLine)
 }
 
 // History selectors for the exported accessors.
@@ -144,11 +156,71 @@ func (in *Interp) RecordWorldLine(world, line string) { in.RecordWorldLineAttr(w
 
 // RecordWorldLineAttr is RecordWorldLine with display attributes.
 func (in *Interp) RecordWorldLineAttr(world, line, attrs string) {
-	l := HistLine{Text: line, Attrs: attrs, Time: in.now()}
+	in.RecordWorldLineStyled(world, line, attrs, nil)
+}
+
+// RecordWorldLineStyled is RecordWorldLineAttr that keeps styled, the line as the client displayed
+// it, for /recall to hand back to the host (RecallHost).
+func (in *Interp) RecordWorldLineStyled(world, line, attrs string, styled any) {
+	l := HistLine{Text: line, Attrs: attrs, Time: in.now(), Styled: styled}
 	if h := in.worldHistory(world); h != nil {
 		in.record(h, l)
 	}
 	in.record(in.ds().h.global, l)
+}
+
+// AddHistoryWorld gives a world that has no world record (one a client holds for a relay) a
+// history of its own: RecordWorldLine keeps its lines there, /recall with that world current
+// reads them, and /recall -w, /histsize -w and /log -w name it. A world with a record already has
+// one; nothing happens then.
+func (in *Interp) AddHistoryWorld(name string) {
+	d := in.ds()
+	if name == "" || d.wd.find(name) != nil {
+		return
+	}
+	if d.xhist == nil {
+		d.xhist = map[string]*history{}
+	}
+	if d.xhist[name] == nil {
+		d.xhist[name] = &history{}
+	}
+}
+
+// RemoveHistoryWorld forgets AddHistoryWorld's history of name.
+func (in *Interp) RemoveHistoryWorld(name string) { delete(in.ds().xhist, name) }
+
+// SeedHistory puts lines (oldest first, Time set) before what a world's history holds already, up
+// to its capacity: a client restoring what it kept of the world before this run. It reports how
+// many it kept. The lines are not logged and do not count as received now.
+func (in *Interp) SeedHistory(world string, lines []HistLine) int {
+	h := in.worldHistory(world)
+	if h == nil || len(lines) == 0 {
+		return 0
+	}
+	if h.max == 0 {
+		h.max = int(in.globals["histsize"].Int())
+		if h.max <= 0 {
+			h.max = 1000
+		}
+	}
+	room := h.max - len(h.lines)
+	if room <= 0 {
+		return 0
+	}
+	if len(lines) > room {
+		lines = lines[len(lines)-room:]
+	}
+	// line numbers count up from the first line ever recorded: the seeded lines take the numbers
+	// just below the first held line, so total keeps meaning "lines ever recorded"
+	keep := make([]HistLine, 0, len(lines)+len(h.lines))
+	for _, l := range lines {
+		if !hasAttr(l.Attrs, AttrNoHistory) {
+			keep = append(keep, l)
+		}
+	}
+	h.lines = append(keep, h.lines...)
+	h.total += len(keep)
+	return len(keep)
 }
 
 // History returns a copy of a history, oldest line first, and the number of
@@ -274,6 +346,14 @@ func (in *Interp) pickHistory(cmd string, opts []tfOpt, def *history) (h *histor
 		case 'g':
 			h, kind = in.ds().h.global, HistGlobal
 		case 'w':
+			name := o.arg
+			if name == "" {
+				name = in.CurrentWorld()
+			}
+			if xh := in.ds().xhist[name]; xh != nil && in.ds().wd.find(name) == nil {
+				h, kind = xh, HistWorld
+				continue
+			}
 			w := in.namedOrCurrentWorld(cmd+" -w", o.arg)
 			if w == nil {
 				return nil, "", false
@@ -282,6 +362,16 @@ func (in *Interp) pickHistory(cmd string, opts []tfOpt, def *history) (h *histor
 		}
 	}
 	return h, kind, true
+}
+
+// outQuiet reports whether the running macro's output is suppressed (echo's rule).
+func (in *Interp) outQuiet() bool {
+	for f := in.fr; f != nil; f = f.parent {
+		if f.noOut {
+			return true
+		}
+	}
+	return false
 }
 
 // outIsScreen reports whether tfout currently goes to the user's screen (and
@@ -689,8 +779,15 @@ func cmdRecall(in *Interp, args string) Value {
 	showGag := hasAttr(attrs, AttrGag)
 	gagOn := in.globals["gag"].Truth()
 	at := func(i int) HistLine { return h.lines[i-start] }
-	var stack []string // earliest line last; we prepend as we walk back
-	push := func(s string) { stack = append(stack, s) }
+	type shownLine struct {
+		text   string
+		prefix string
+		styled *HistLine // set for a line the host prints itself (RecallHost)
+	}
+	var stack []shownLine // earliest line last; we prepend as we walk back
+	push := func(s string) { stack = append(stack, shownLine{text: s}) }
+	rh, hostRecalls := in.Host.(RecallHost)
+	hostRecalls = hostRecalls && in.outIsScreen()
 	count := 0
 	if n0 <= n1 && (!have0 || !have1 || !tv0.After(tv1)) {
 		lastprinted := n1 + 1
@@ -763,15 +860,26 @@ func cmdRecall(in *Interp, args string) Value {
 					}
 					b.WriteByte(' ')
 				}
-				b.WriteString(l.Text)
-				push(b.String())
+				if hostRecalls && l.Styled != nil {
+					ll := l
+					stack = append(stack, shownLine{prefix: b.String(), styled: &ll})
+				} else {
+					b.WriteString(l.Text)
+					push(b.String())
+				}
 				lastprinted = j
 				count++
 			}
 		}
 	}
 	for i := len(stack) - 1; i >= 0; i-- {
-		in.echo(stack[i])
+		if st := stack[i]; st.styled != nil {
+			if !in.outQuiet() {
+				rh.EchoRecalled(st.prefix, *st.styled)
+			}
+		} else {
+			in.echo(st.text)
+		}
 	}
 	if screen {
 		in.echo("================= Recall end =================")
