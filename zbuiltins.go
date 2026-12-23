@@ -38,8 +38,7 @@ func cmdListvar(in *Interp, args string) Value {
 }
 
 // cmdVersion prints the application's identity (the host's, else the
-// library's own), the copyright line, then the engine line. It never names TinyFugue as the program: the tf release
-// is only the compatibility level (%TFVERSION, /ver).
+// library's own), the copyright line, then the engine line.
 func cmdVersion(in *Interp, args string) Value {
 	in.echo("% " + in.identityLine())
 	in.echo("% Copyright (C) 2026 Rick Bird.")

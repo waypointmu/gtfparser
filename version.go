@@ -8,11 +8,12 @@ import (
 // libraryVersion is this library's own version, the fallback when the host
 // gives no application identity and Go recorded no module version. Keep it at
 // the release being prepared.
-const libraryVersion = "0.2.3"
+const libraryVersion = "0.2.4"
 
-// TFVersion is the TinyFugue release the language is compatible with: what
-// %TFVERSION holds and /ver returns, so scripts written for tf can test it.
-// It says nothing about the application.
+// TFVersion is the TinyFugue release the language was written against.
+//
+// Deprecated: nothing in the library reports it any more. %TFVERSION is the
+// engine's version (Identity.EngineVersion), see SetIdentity.
 const TFVersion = "5.0 beta 8"
 
 // modulePath is this module's import path.
@@ -59,11 +60,12 @@ func cleanModVersion(v string) string {
 // Identity names the application the interpreter runs in. The host fills it
 // in from its own build; /version and %version report it, never TinyFugue's.
 type Identity struct {
-	Name    string // the application, "WaypointMU"
-	Version string // its release, "0.4.5-beta.3"
-	Variant string // optional, "desktop", "web", "headless"
-	Source  string // optional build detail, "main:758bb3d" (in /version, not in %version)
-	Engine  string // optional: the host's engine, "waypointmu 0.4.6", ahead of the library on /version's last line
+	Name          string // the application, "WaypointMU"
+	Version       string // its release, "0.4.5-beta.3"
+	Variant       string // optional, "desktop", "web", "headless"
+	Source        string // optional build detail, "main:758bb3d" (in /version, not in %version)
+	EngineVersion string // optional: the engine's clean release or build version ("0.4.6"); %TFVERSION
+	Engine        string // optional: the host's engine, "waypointmu 0.4.6", ahead of the library on /version's last line
 }
 
 // WithIdentity tells the interpreter which application it runs in.
@@ -75,6 +77,15 @@ func (in *Interp) SetIdentity(id Identity) {
 	in.ident = id
 	in.globals["version"] = Str(in.identityVar(false))
 	in.globals["app_name"] = Str(id.Name)
+	// %TFVERSION: the engine all front ends share, else the host's version, else the library's own
+	switch {
+	case id.EngineVersion != "":
+		in.globals["TFVERSION"] = Str(id.EngineVersion)
+	case id.Version != "":
+		in.globals["TFVERSION"] = Str(id.Version)
+	default:
+		in.globals["TFVERSION"] = Str(Version())
+	}
 	if id.Version != "" {
 		in.globals["app_version"] = Str(id.Version)
 	} else {
@@ -118,8 +129,7 @@ func (in *Interp) identityVar(withSource bool) string {
 
 // engineLine is the last line of /version: the host's engine and the
 // library's version, "Engine: waypointmu 0.4.6, gtfparser v0.2.3." (a build
-// without a module version says "(devel)"). The tf language level is not
-// shown; /ver and %TFVERSION hold it.
+// without a module version says "(devel)").
 func (in *Interp) engineLine() string {
 	lib := "gtfparser (devel)"
 	if v := buildVersion(); v != "" {

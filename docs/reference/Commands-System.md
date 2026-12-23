@@ -250,20 +250,19 @@ printing nothing. `/man` is the same command.
 and the system it was built for. Return value 1.
 
 **Syntax:** `/version`. Real tf prints four `%` lines (version, copyright,
-contributors/mods, "Built for ..."). The library macro `/ver` extracts just the
-version number from this output.
+contributors/mods, "Built for ..."). `/ver` is a shorthand for `/version`.
 
 ```tf
 /version
 ```
 ```output
-% TinyFugue (gtf) version 5.0 beta 8.
+% WaypointMU version 0.4.5-beta.4 [main:abc1234] (wpmu).
 % Copyright (C) 2026 Rick Bird.
+% Engine: waypointmu 0.4.6, gtfparser v0.2.4.
 ```
 
 **Gotchas.** The exact text is the host's identity (this engine reports its
-own name and version), and anything parsing it should use `/ver` and
-`/vercmp` rather than the text.
+own name and version), and `%TFVERSION` holds the engine's version.
 
 **Status:** see [Status](Status.md).
 
@@ -476,17 +475,17 @@ on success, 1 on `No script loaded`, `No such function` or a Lua error.
 
 ## Library: /ver
 
-**What it is for:** the bare version number, for comparing versions.
+**What it is for:** a shorthand for `/version`.
 
-**Syntax:** `/ver` (library macro; result is the version string, e.g. `5.0
-beta 8`). It parses the first line of `/version`, so it relies on that line's
-exact shape.
+**Syntax:** `/ver` (prints what `/version` prints).
 
 ```tf
-/echo running tf $(/ver)
+/ver
 ```
 ```output
-running tf 5.0 beta 8
+% WaypointMU version 0.4.5-beta.4 [main:abc1234] (wpmu).
+% Copyright (C) 2026 Rick Bird.
+% Engine: waypointmu 0.4.6, gtfparser v0.2.4.
 ```
 
 **Status:** library macro. See [Known differences](FINDINGS.md) for the `/version` text.
@@ -527,7 +526,7 @@ examples wrap results in brackets or test the sign. The error line is an
 ## Library: /changes [version]
 
 **What it is for:** listing what changed in a tf version, read from
-`%TFLIBDIR/CHANGES`; the default is the running version (`$(/ver)`).
+`%TFLIBDIR/CHANGES`; the default is the running version (`%TFVERSION`).
 
 **Syntax:** `/changes [5.0|5.0 beta 7]`.
 

@@ -54,8 +54,8 @@ Attributes exist inside the engine (triggers, `/echo -p`, `/substitute`) but a v
 
 | Script | TinyFugue prints | gtfparser prints |
 |---|---|---|
-| `/version` | `% TinyFugue version development.` then the copyright line, then `% Ingwar Swenson (ingwar@ingwar.eu.org) +ansi_log +log_timestamp +lua +gmcp +ATCP +GMCP +option102`, then `% Built for Darwin Darwin Kernel Version 25.5.0: ...` (four lines) | `% TinyFugue (gtf) version 5.0 beta 8.` then the copyright line (two lines) |
-| `/echo [$(/ver)]` | `[development]` | `[5.0 beta 8]` |
+| `/version` | `% TinyFugue version development.` then the copyright line, then `% Ingwar Swenson (ingwar@ingwar.eu.org) +ansi_log +log_timestamp +lua +gmcp +ATCP +GMCP +option102`, then `% Built for Darwin Darwin Kernel Version 25.5.0: ...` (four lines) | `% WaypointMU version ... (variant).`, the copyright line, `% Engine: ..., gtfparser v...` (three lines) |
+| `/ver` | the bare version | the same three lines as `/version` |
 
 ## Deliberate differences found while writing this reference
 

@@ -9,6 +9,16 @@ mid-task.
 Format: `## vX.Y.Z (date) — summary`, then `Added` / `Changed` / `Fixed` /
 `Breaking` (and what a client must do).
 
+## Unreleased (2026-12-23) — host identity: /version format, %TFVERSION, /ver
+
+Changed (v0.2.2 and v0.2.3 carried earlier formats; use v0.2.4):
+- `WithIdentity(Identity{Name, Version, Variant, Source, EngineVersion, Engine})`. `/version` prints
+  `% Name version Version [Source] (Variant).`, the copyright line, `% Engine: <Engine>, gtfparser vN.`; `%version` is the first
+  line without source and period; `%app_name`, `%app_version`. No identity: `gtfparser vN`.
+- `/ver` is a plain alias for `/version`. `%TFVERSION` is `EngineVersion`, else the host's `Version`, else the library's;
+  nothing reports TinyFugue's release. The `TFVersion` constant is deprecated and unused.
+- Breaking for scripts that compare TFVERSION or `/ver` with a tf release number (`vercmp`).
+
 ## Unreleased (2026-12-22) — histories of worlds without a record, styled recall
 
 Added (inert until a client calls it):

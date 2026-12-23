@@ -178,7 +178,6 @@ func New(h Host, opts ...Option) *Interp {
 		in.globals[name] = sp.initial()
 	}
 	setSigFigs(15)
-	in.globals["TFVERSION"] = Str(TFVersion) // the script compatibility level, not the app's version
 	in.SetIdentity(in.ident)                 // %version, %app_version: the host's (WithIdentity), else the library's own
 	// the constants stdlib.tf's "/test pi:=2 * acos(0)" and "/test e:=exp(1)" define
 	for name, src := range map[string]string{"pi": "2 * acos(0)", "e": "exp(1)"} {

@@ -12,15 +12,16 @@ embedding it is not either, so `/version` and `%version` report the host's appli
 
 | Script | TinyFugue: | gtfparser: |
 |---|---|---|
-| `/version` | `% TinyFugue version 5.0 beta 8.` / `% Copyright (C) ...` | `% WaypointMU version 0.4.5-beta.3 [main:758bb3d] (desktop).` / `% Copyright (C) 2026 Rick Bird.` / `% Engine: waypointmu 0.4.6, gtfparser v0.2.3.`; with no host identity the first line is `% gtfparser v0.2.3`. The tf language level is `/ver` and `%TFVERSION` |
+| `/version` | `% TinyFugue version 5.0 beta 8.` / `% Copyright (C) ...` | `% WaypointMU version 0.4.5-beta.3 [main:758bb3d] (desktop).` / `% Copyright (C) 2026 Rick Bird.` / `% Engine: waypointmu 0.4.6, gtfparser v0.2.4.`; with no host identity the first line is `% gtfparser v0.2.3`. |
 | `/test version` | `TinyFugue version 5.0 beta 8` | the first line above, without `%` |
 | `/test app_version` | (no such variable) | the host's version, else the library's |
-| `/ver`, `%TFVERSION` | `5.0 beta 8` | `5.0 beta 8` (the language level scripts give `/vercmp`: unchanged) |
+| `/ver` | the version number | the same output as `/version` (a shorthand) |
+| `%TFVERSION` | `5.0 beta 8` | the engine's version (`Identity.EngineVersion`), else the host's version, else the library's |
 
 Why: reporting tf's release as the program's version is wrong for every application built on the
-library; tf scripts that test the language level keep `TFVERSION` and `/ver`. tf's stdlib `/ver` cut the
-release out of `/version`'s text; the native `/ver` answers with `TFVERSION` directly.
-Not checked by `scripts/difftest.py` (the output differs by design); pinned by `version_test.go`.
+library, and gtfparser is its own program: nothing reports the tf release number. Scripts that gated on
+`TFVERSION` or `/ver` as a tf release number (`vercmp` against `5.0 beta 8`) see the engine's version
+instead. Not checked by `scripts/difftest.py` (the output differs by design); pinned by `version_test.go`.
 
 ## Integers are 64-bit
 

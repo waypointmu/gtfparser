@@ -292,9 +292,9 @@ hello
 
 ### /ver and /vercmp (Library)
 
-**What they are for:** reading the running tf version number and comparing version strings, so a script can check for features.
+**What they are for:** showing the version (`/ver` is a shorthand for `/version`) and comparing version strings, so a script can check for features.
 
-**Syntax:** `/ver` returns the short version (e.g. `5.0 beta 8`) via `/result`; `/vercmp v1 v2` compares two versions in the form `5.0 beta 8` (`major.minor level revision`, level one of `alpha`, `beta`, `gamma`, `stable`) and returns a negative, zero or positive number.
+**Syntax:** `/ver` prints what `/version` prints; `/vercmp v1 v2` compares two versions in the form `5.0 beta 8` (`major.minor level revision`, level one of `alpha`, `beta`, `gamma`, `stable`) and returns a negative, zero or positive number.
 
 ```tf
 /def newer = /echo $[vercmp("5.0 beta 9", "5.0 beta 8") > 0]

@@ -38,8 +38,8 @@ func TestVersionWithHostIdentity(t *testing.T) {
 		t.Fatalf("version=%q app_version=%q app_name=%q", in.Var("version"), in.Var("app_version"), in.Var("app_name"))
 	}
 	// the language level stays what tf scripts test
-	if in.Var("TFVERSION") != "5.0 beta 8" {
-		t.Fatalf("TFVERSION = %q", in.Var("TFVERSION"))
+	if in.Var("TFVERSION") != "0.4.5-beta.3" {
+		t.Fatalf("TFVERSION = %q, want the host's version without an EngineVersion", in.Var("TFVERSION"))
 	}
 }
 
@@ -51,22 +51,25 @@ func TestSetIdentityLater(t *testing.T) {
 	}
 }
 
-func TestVerAndVercmpKeepTheLanguageLevel(t *testing.T) {
-	h := &tHost{}
-	in := New(h, WithIdentity(Identity{Name: "WaypointMU", Version: "0.4.5-beta.3"}))
-	in.Exec("/def chk = /ver%; /echo ver=%?")
-	in.Exec("/chk")
-	in.Exec(`/test echo(strcat("cmp=", vercmp("5.0 beta 8", TFVERSION)))`)
-	if got := strings.Join(h.out, "|"); !strings.HasSuffix(got, "ver=5.0 beta 8|cmp=0") {
-		t.Fatalf("out = %q", got)
+func TestTFVersionIsTheEngineVersion(t *testing.T) {
+	in := New(&tHost{}, WithIdentity(Identity{Name: "WaypointMU", Version: "0.4.5-beta.3", EngineVersion: "0.4.6"}))
+	if in.Var("TFVERSION") != "0.4.6" || in.Var("app_version") != "0.4.5-beta.3" {
+		t.Fatalf("TFVERSION=%q app_version=%q", in.Var("TFVERSION"), in.Var("app_version"))
+	}
+	in = New(&tHost{})
+	if in.Var("TFVERSION") != Version() {
+		t.Fatalf("TFVERSION = %q, want the library's %q", in.Var("TFVERSION"), Version())
 	}
 }
 
-func TestVersionOmitsEmptyParts(t *testing.T) {
+func TestVerIsAnAliasForVersion(t *testing.T) {
 	h := &tHost{}
-	in := New(h, WithIdentity(Identity{Name: "WaypointMU", Version: "1.0"}))
+	in := New(h, WithIdentity(Identity{Name: "WaypointMU", Version: "0.4.5-beta.3", Variant: "wpmu"}))
 	in.Exec("/version")
-	if h.out[0] != "% WaypointMU version 1.0." {
-		t.Fatalf("/version = %q", h.out)
+	want := strings.Join(h.out, "|")
+	h.out = nil
+	in.Exec("/ver")
+	if got := strings.Join(h.out, "|"); got != want || strings.Contains(got, "5.0 beta") {
+		t.Fatalf("/ver = %q, /version = %q", got, want)
 	}
 }
