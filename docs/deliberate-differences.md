@@ -9,6 +9,24 @@ in `testdata/deviations`, which `scripts/difftest.py` checks against real tf (it
 Reference configuration: tf 5.0 beta 8, UTF-8 (WIDECHAR) build, 64-bit arm64 macOS, locale
 `en_US.UTF-8`.
 
+## Identity: `/version` and `%version` name the application, not tf
+
+tf prints `TinyFugue version 5.0 beta 8` for itself. gtfparser is not tinyfugue and an application
+embedding it is not either, so `/version` and `%version` report the host's application (`WithIdentity`,
+`SetIdentity`) and, when the host gave none, the library's own version:
+
+| Script | TinyFugue: | gtfparser: |
+|---|---|---|
+| `/version` | `% TinyFugue version 5.0 beta 8.` / `% Copyright (C) ...` | `% WaypointMU 0.4.5-beta.3 (desktop)` / `% Copyright (C) 2026 Rick Bird.` / `% engine v0.4.6, gtfparser v0.2.2, TinyFugue 5.0 beta 8 script compatibility`; with no host identity the first line is `% gtfparser v0.2.2` |
+| `/test version` | `TinyFugue version 5.0 beta 8` | the first line above, without `%` |
+| `/test app_version` | (no such variable) | the host's version, else the library's |
+| `/ver`, `%TFVERSION` | `5.0 beta 8` | `5.0 beta 8` (the language level scripts give `/vercmp`: unchanged) |
+
+Why: reporting tf's release as the program's version is wrong for every application built on the
+library; tf scripts that test the language level keep `TFVERSION` and `/ver`. tf's stdlib `/ver` cut the
+release out of `/version`'s text; the native `/ver` answers with `TFVERSION` directly.
+Not checked by `scripts/difftest.py` (the output differs by design); pinned by `version_test.go`.
+
 ## Implementation defect: integer narrowing
 
 tf's `reduce_arithmetic()` stores operands and results of `+ - * /` in a 32-bit `int` on a 64-bit

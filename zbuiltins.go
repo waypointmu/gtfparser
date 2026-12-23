@@ -37,11 +37,14 @@ func cmdListvar(in *Interp, args string) Value {
 	return Int(int64(len(names)))
 }
 
-// cmdVersion prints the version and copyright lines as tf does, so the
-// library's /ver (which cuts the version out of the first two lines) works.
+// cmdVersion prints the application's identity (the host's, else the
+// library's own), the copyright line, then the engine and script
+// compatibility line. It never names TinyFugue as the program: the tf release
+// is only the compatibility level (%TFVERSION, /ver).
 func cmdVersion(in *Interp, args string) Value {
-	in.echo("% " + in.globals["version"].String() + ".")
+	in.echo("% " + in.globals["version"].String())
 	in.echo("% Copyright (C) 2026 Rick Bird.")
+	in.echo("% " + in.engineLine())
 	return Int(1)
 }
 

@@ -196,7 +196,9 @@ func init() {
 	regNative("time", func(in *Interp, _ string) Value { return in.stmts(`/@test echo(ftime({*-%%{time_format}})), time()`) })
 	regNative("rand", nRand)
 	regNative("ver", func(in *Interp, _ string) Value {
-		return in.stmts(`/result regmatch('version (.*). %% Copyright', $$(/version)), {P1}`)
+		// tf cuts the release out of /version's text; /version names the application here, so answer
+		// with the language level directly
+		return in.stmts(`/result TFVERSION`)
 	})
 	regNative("vercmp", nVercmp)
 	regNative("runtime", func(in *Interp, _ string) Value {

@@ -177,7 +177,20 @@ func decVars(l []sNV) (map[string]Value, error) {
 	return m, nil
 }
 
-func secSaveGlobals(in *Interp, c *saveCtx) any { return sGlobals{Vars: encVars(in.globals)} }
+// buildIdentityVars are what a build says about itself (the version of the library, the host's name and
+// version); a saved state does not carry them, the build that loads it supplies its own.
+var buildIdentityVars = []string{"TFVERSION", "version", "app_name", "app_version"}
+
+func secSaveGlobals(in *Interp, c *saveCtx) any {
+	m := make(map[string]Value, len(in.globals))
+	for k, v := range in.globals {
+		m[k] = v
+	}
+	for _, k := range buildIdentityVars {
+		delete(m, k)
+	}
+	return sGlobals{Vars: encVars(m)}
+}
 
 func secDecGlobals(in *Interp, v int, raw json.RawMessage, ld *stLoad) error {
 	var s sGlobals
@@ -193,7 +206,7 @@ func secDecGlobals(in *Interp, v int, raw json.RawMessage, ld *stLoad) error {
 }
 
 func secApplyGlobals(in *Interp, ld *stLoad) {
-	for _, keep := range []string{"TFVERSION", "version"} { // what this build says about itself
+	for _, keep := range buildIdentityVars { // what this build says about itself
 		if v, ok := in.globals[keep]; ok {
 			ld.globals[keep] = v
 		}

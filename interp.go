@@ -59,6 +59,7 @@ type Interp struct {
 	loadedOrder             []string        // the same, in the order they were first loaded
 	noExp                   bool
 	noEnv                   bool
+	ident                   Identity // the host application (SetIdentity)
 	Quit                    bool
 	streams                 map[string]*stream
 	nextFd                  int
@@ -177,8 +178,8 @@ func New(h Host, opts ...Option) *Interp {
 		in.globals[name] = sp.initial()
 	}
 	setSigFigs(15)
-	in.globals["TFVERSION"] = Str("5.0 beta 8")
-	in.globals["version"] = Str("TinyFugue (gtf) version 5.0 beta 8")
+	in.globals["TFVERSION"] = Str(TFVersion) // the script compatibility level, not the app's version
+	in.SetIdentity(in.ident)                 // %version, %app_version: the host's (WithIdentity), else the library's own
 	// the constants stdlib.tf's "/test pi:=2 * acos(0)" and "/test e:=exp(1)" define
 	for name, src := range map[string]string{"pi": "2 * acos(0)", "e": "exp(1)"} {
 		if v, err := in.evalExpr(src); err == nil {
