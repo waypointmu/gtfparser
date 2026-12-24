@@ -175,6 +175,13 @@ setup_screen fix-ups (refuse visual mode on a tiny screen, shrink `%isize`/
 
 `in.TermSettings()` returns the display variables as plain values.
 
+`in.NAWSWidth(cols)` is the width a client tells a game through NAWS for a window `cols`
+wide: `%wrapsize` when `%wrap` is on, `%emulation` is not `raw` and `%wrapsize` is not 0,
+else `cols`. The default `%wrapsize` is 0, so a client that never sets it sends the window's
+width. A client calls it for every size it reports and again from `OnVarChange` when `wrap`
+or `wrapsize` changes (`/wrap N`, `/set wrapsize=N`, `/set wrap=off`), so the game wraps
+where the player said.
+
 ## Prompts and fake_recv
 
 `prompt(text)` sets the current (foreground) world's prompt and runs processes

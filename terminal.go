@@ -349,6 +349,21 @@ type TermSettings struct {
 	Virtscreen, Expnonvis, Beep, Kecho, Keypad bool
 }
 
+// NAWSWidth is the width a game is told through NAWS for a window cols wide: %wrapsize when %wrap is
+// on, the emulation is not raw and %wrapsize is not zero, else cols (TinyFugue's rule: the game wraps
+// where the client does). A client calls it for every width it reports and again when wrap or wrapsize
+// changes (OnVarChange), so the game's idea of the width follows what /wrap and /set wrapsize say.
+// The default %wrapsize is 0, which is the window's own width.
+func (in *Interp) NAWSWidth(cols int) int {
+	in.PollVars()
+	if in.varOn("wrap") && in.Var("emulation") != "raw" {
+		if ws := in.varInt("wrapsize"); ws > 0 {
+			return ws
+		}
+	}
+	return cols
+}
+
 // TermSettings returns the current values of the display variables.
 func (in *Interp) TermSettings() TermSettings {
 	in.PollVars()
