@@ -372,6 +372,12 @@ func cmdAddworld(in *Interp, args string) Value {
 			in.warn("/addworld: ignoring unknown switch %s", opt)
 		}
 	}
+	if g, ssl := expandAddress(f); len(g) != len(f) {
+		f = g
+		if ssl && !strings.Contains(flags, "x") {
+			flags += "x"
+		}
+	}
 	var name, char, pass, host, port, mfile string
 	switch {
 	case len(f) >= 1 && strings.EqualFold(f[0], "default") && len(f) <= 4:

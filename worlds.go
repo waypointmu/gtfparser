@@ -1089,6 +1089,9 @@ func cmdConnect(in *Interp, args string) Value {
 	if i := strings.IndexAny(rest, " \t"); i >= 0 {
 		host, port = rest[:i], strings.TrimSpace(rest[i:])
 	}
+	if h, p, ssl, ok := pastedAddress(rest); ok && port == "" {
+		host, port, co.SSL = h, p, co.SSL || ssl
+	}
 	var w *World
 	if port != "" {
 		if !in.allow(OpNewWorld, "/connect", host+" "+port) {

@@ -65,6 +65,12 @@ func AddWorldCommand(name, worldType string) CmdFunc {
 			}
 		}
 		w := in.words()
+		if g, ssl := expandAddress(w); len(g) != len(w) {
+			w = g
+			if ssl && !strings.Contains(flags, "x") {
+				flags += "x"
+			}
+		}
 		arg := func(i int) Value {
 			if i < len(w) {
 				return Str(w[i])
