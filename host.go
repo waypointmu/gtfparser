@@ -54,7 +54,7 @@ type Notifier interface{ Notify(Event) }
 type HelpHost interface{ Help(topic string) }
 
 func (in *Interp) notify(kind string, args ...string) {
-	if n, ok := in.Host.(Notifier); ok {
+	if n, ok := in.base().(Notifier); ok {
 		n.Notify(Event{Kind: kind, Args: args})
 	}
 }
@@ -68,7 +68,7 @@ type KeyHost interface{ KeyCode(name string) string }
 type TermHost interface{ Size() (cols, lines int) }
 
 func (in *Interp) termSize() (int, int) {
-	if t, ok := in.Host.(TermHost); ok {
+	if t, ok := in.base().(TermHost); ok {
 		return t.Size()
 	}
 	return 80, 24

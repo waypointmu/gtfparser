@@ -144,7 +144,7 @@ func (in *Interp) KeyCode(name string) (string, bool) {
 	if !knownKeyName(name) {
 		return "", false
 	}
-	if k, ok := in.Host.(KeyHost); ok {
+	if k, ok := in.base().(KeyHost); ok {
 		return k.KeyCode(name), true
 	}
 	return "", true

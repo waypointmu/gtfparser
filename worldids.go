@@ -12,6 +12,10 @@ import (
 
 const worldIDMarker = ";;; -i"
 
+// worldExtMarker starts the comment line /saveworld writes before a world that
+// has a link, options or its own charset: addworld() cannot carry them.
+const worldExtMarker = ";;; -x"
+
 func idUsable(id string) bool {
 	return id != "" && !strings.ContainsAny(id, " \t\r\n\"\\")
 }

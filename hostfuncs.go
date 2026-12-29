@@ -9,7 +9,7 @@ import (
 type TTYHost interface{ IsTTY() bool }
 
 func fnIsatty(in *Interp, a []Value) (Value, error) {
-	if h, ok := in.Host.(TTYHost); ok {
+	if h, ok := in.base().(TTYHost); ok {
 		return Bool(h.IsTTY()), nil
 	}
 	return Int(0), nil

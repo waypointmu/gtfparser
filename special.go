@@ -86,7 +86,7 @@ func (in *Interp) setGlobal(name string, v Value) bool {
 		}
 		v = cv
 		if name == "visual" && v.en == 2 {
-			if vh, ok := in.Host.(VisualHost); ok && !vh.CanVisual() {
+			if vh, ok := in.base().(VisualHost); ok && !vh.CanVisual() {
 				v, _ = sp.coerce(Str("off")) // refused, silently
 			}
 		}

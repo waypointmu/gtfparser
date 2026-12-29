@@ -42,9 +42,28 @@ func (b blockKind) label() string {
 	return ""
 }
 
+// stmtKeywords are the words of /if and /while, which are no commands.
+var stmtKeywords = map[string]bool{"if": true, "then": true, "else": true, "elseif": true, "endif": true,
+	"while": true, "do": true, "done": true, "break": true}
+
 // blankStmt marks a statement that tf sends as a blank line to the server
 // (the statement left empty after "/if (cond)" or "/else" when "%;" follows).
 const blankStmt = "\x01"
+
+// emptyStmt stands for a statement written empty ("%;%;", a body with nothing
+// in it): tf sends an empty line for it. Unlike blankStmt it has a row of its
+// own in SplitBody.
+const emptyStmt = "\x02"
+
+// cmdsubText is the text of a $( ... ) as tf compiles it: a separator just before
+// the ")" leaves an empty statement, which is sent.
+func cmdsubText(cmd string) string {
+	parts := splitList(cmd)
+	if n := len(parts); n > 1 && trimBlank(strings.TrimPrefix(parts[n-1], "\x00")) == "" {
+		return cmd + "%;"
+	}
+	return cmd
+}
 
 type compiled struct {
 	stmts  []string
@@ -80,7 +99,9 @@ func foundText(s string) string {
 	return "'" + s[:end] + "'"
 }
 
-func (in *Interp) compileStmts(stmts []string, cmdsub bool) *compiled {
+// compileStmts checks a statement list. subst says the text will be run with
+// substitution, so malformed substitutions reject it too.
+func (in *Interp) compileStmts(stmts []string, cmdsub, subst bool) *compiled {
 	c := &compiled{stmts: stmts}
 	var out []string
 	cur := bOuter
@@ -117,6 +138,14 @@ func (in *Interp) compileStmts(stmts []string, cmdsub bool) *compiled {
 			}
 		}
 		out = append(out, stmts[i])
+		// an empty statement is sent; what follows the last separator is not one
+		if st == "" && (len(stmts) == 1 || i+1 < len(stmts)) {
+			if pipeIn {
+				out[len(out)-1] = "\x00" + emptyStmt
+			} else {
+				out[len(out)-1] = emptyStmt
+			}
+		}
 		r := st
 		isCmd, special := false, false
 		first := true
@@ -167,6 +196,13 @@ func (in *Interp) compileStmts(stmts []string, cmdsub bool) *compiled {
 					special = true
 				}
 				old := cur
+				if at := strings.TrimLeft(lk, "!"); strings.HasPrefix(at, "@") && !strings.ContainsAny(at, "%$\\") {
+					name := at[1:] // "/@!x" looks for a builtin "!x"
+					if _, ok := in.cmds[name]; !ok && name != "" && !specialKeywords[name] && !stmtKeywords[name] {
+						fail("%s: not a builtin command", kw[strings.IndexByte(kw, '@')+1:])
+						break
+					}
+				}
 				switch lk {
 				case "if", "while":
 					stack = append(stack, cur)
@@ -177,6 +213,7 @@ func (in *Interp) compileStmts(stmts []string, cmdsub bool) *compiled {
 					}
 					r = rest
 					first = false
+					pushedBlank = pushedBlank || strings.TrimSpace(rest) == "" && nextSep != ""
 					continue
 				case "then":
 					if old != bIf && old != bElseif {
@@ -185,6 +222,7 @@ func (in *Interp) compileStmts(stmts []string, cmdsub bool) *compiled {
 					}
 					cur = bThen
 					r, first = rest, false
+					pushedBlank = pushedBlank || strings.TrimSpace(rest) == "" && nextSep != ""
 					continue
 				case "do":
 					if old != bWhile {
@@ -193,6 +231,7 @@ func (in *Interp) compileStmts(stmts []string, cmdsub bool) *compiled {
 					}
 					cur = bDo
 					r, first = rest, false
+					pushedBlank = pushedBlank || strings.TrimSpace(rest) == "" && nextSep != ""
 					continue
 				case "else", "elseif":
 					if old != bThen {
@@ -207,6 +246,7 @@ func (in *Interp) compileStmts(stmts []string, cmdsub bool) *compiled {
 						}
 					} else {
 						cur = bElseif
+						pushedBlank = pushedBlank || strings.TrimSpace(rest) == "" && nextSep != ""
 					}
 					r, first = rest, false
 					continue
@@ -256,10 +296,16 @@ func (in *Interp) compileStmts(stmts []string, cmdsub bool) *compiled {
 			}
 			// an ordinary statement runs to the end of the list element
 			if !c.failed {
-				c.diags = append(c.diags, in.cmdsubDiags(r)...)
-				if len(c.diags) > 0 && strings.HasPrefix(c.diags[len(c.diags)-1], "unmatched (") {
-					c.failed = true
+				var diags []string
+				var bad bool
+				if subst {
+					diags, bad = in.subDiags(r, nextSep)
+				} else {
+					diags = in.cmdsubDiags(r)
+					bad = len(diags) > 0 && strings.HasPrefix(diags[len(diags)-1], "unmatched (")
 				}
+				c.diags = append(c.diags, diags...)
+				c.failed = c.failed || bad
 			}
 			r = ""
 			break
@@ -323,7 +369,7 @@ func (in *Interp) cmdsubDiags(s string) []string {
 					return out
 				}
 				inner := s[i+2 : end]
-				sub := in.compileStmts(splitList(inner), true)
+				sub := in.compileStmts(splitList(inner), true, false)
 				out = append(out, sub.diags...)
 				if sub.failed {
 					out = append(out, "unmatched (")
@@ -334,4 +380,63 @@ func (in *Interp) cmdsubDiags(s string) []string {
 		}
 	}
 	return out
+}
+
+// subDiags checks the substitutions of a statement, which tf compiles with the
+// whole body: a malformed one, or a syntax error in $[...], means nothing runs.
+// failed reports that; sep is the separator that ended the statement.
+func (in *Interp) subDiags(s, sep string) (diags []string, failed bool) {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '\\' {
+			i++
+			continue
+		}
+		if c != '%' && c != '$' {
+			continue
+		}
+		if i+1 < len(s) && s[i+1] == c { // "%%", "$$": literal
+			for i+1 < len(s) && s[i+1] == c {
+				i++
+			}
+			continue
+		}
+		n, kind, arg := parseSub(s[i:])
+		if n == 0 {
+			continue
+		}
+		var inner []string
+		switch kind {
+		case subErr:
+			// tf scans on into the separator, and names what it found there
+			if sep != "" && arg == "unmatched { or bad substitution" && !strings.HasSuffix(s, "}") {
+				arg = "unmatched { or illegal character '%'"
+			}
+			return append(diags, arg), true
+		case subBrace:
+			if _, def, ok := splitSelector(arg); ok {
+				inner, failed = in.subDiags(def, sep)
+			}
+		case subMacro:
+			inner, failed = in.subDiags(arg, sep)
+		case subExpr:
+			if err := in.parseExpr(arg).err; err != nil {
+				msg := strings.Replace(err.Error(), "expected end of expression", "expected operator or ']'", 1)
+				msg = strings.Replace(msg, "found end of body.", "found ']'.", 1)
+				return append(diags, msg), true
+			}
+		case subCmd:
+			sub := in.compileStmts(splitList(arg), true, true)
+			inner, failed = sub.diags, sub.failed
+			if failed && len(inner) > 0 && !strings.HasPrefix(inner[len(inner)-1], "unmatched") {
+				inner = append(inner, "unmatched (")
+			}
+		}
+		diags = append(diags, inner...)
+		if failed {
+			return diags, true
+		}
+		i += n - 1
+	}
+	return diags, false
 }

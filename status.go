@@ -800,7 +800,7 @@ func (in *Interp) fieldValue(f StatusField) string {
 	case StatusLiteral:
 		return f.Name
 	case StatusInternal:
-		if h, ok := in.Host.(StatusHost); ok {
+		if h, ok := in.base().(StatusHost); ok {
 			if t, ok := h.StatusValue(f.Name); ok {
 				return t
 			}

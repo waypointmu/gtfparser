@@ -29,17 +29,17 @@ func (in *Interp) ctxWorld() string {
 	if w := in.CurrentWorld(); w != "" {
 		return w
 	}
-	if w, ok := in.Host.(WorldInfoHost); ok {
+	if w, ok := in.base().(WorldInfoHost); ok {
 		return w.CurrentWorld()
 	}
-	if w, ok := in.Host.(WorldHost); ok {
+	if w, ok := in.base().(WorldHost); ok {
 		return w.ForegroundWorld()
 	}
 	return ""
 }
 
 func (in *Interp) worldType(world string) string {
-	if w, ok := in.Host.(WorldInfoHost); ok {
+	if w, ok := in.base().(WorldInfoHost); ok {
 		return w.WorldType(world)
 	}
 	if wi, ok := in.World(world); ok {
@@ -410,6 +410,9 @@ type matchReq struct {
 	wlocal bool
 	list   int  // 0 run; 1 list names (/trigger -n); 2 list in full (-l)
 	dry    bool // select and apply attributes, but run nothing
+	// byCommand: /trigger. With no world it considers no world's macros (a
+	// line the client feeds in with no world still considers all of them).
+	byCommand bool
 	// display, if set, is called once the macros are chosen and before queued
 	// (hook) macros run: this is where a hook's message is shown.
 	display func()
@@ -473,7 +476,7 @@ func (in *Interp) findAndRun1(rq *matchReq, ms *macState) (ran int) {
 			if wl := ms.trigWorld[fold(rq.world)]; wl != nil {
 				wnode = wl.head
 			}
-		} else if len(ms.trigWorld) > 0 {
+		} else if len(ms.trigWorld) > 0 && !rq.byCommand {
 			// no particular world (SetWorld("")): world macros are not
 			// restricted, so merge them all into one priority-ordered list
 			var all mlist
@@ -859,7 +862,7 @@ func (in *Interp) runMatch(m *Macro, text string, caps []int, rq *matchReq) int 
 // runBody runs a trigger/hook macro's body with the matched text as its
 // arguments and the regexp sub-matches visible as %Pn.
 func (in *Interp) runBody(m *Macro, text string, caps []int, hook bool) {
-	if in.depth >= in.maxRecur() {
+	if in.depth+in.lineLevel >= in.maxRecur() {
 		in.warn("recursion count exceeded %%max_recur (%d)", in.maxRecur())
 		return
 	}
@@ -1032,7 +1035,7 @@ func cmdTrigger(in *Interp, args string) Value {
 			useDefault = false
 			if arg == "" {
 				arg = in.ctxWorld()
-			} else if wi, ok := in.Host.(WorldInfoHost); ok && !wi.WorldExists(arg) {
+			} else if wi, ok := in.base().(WorldInfoHost); ok && !wi.WorldExists(arg) {
 				in.cmdErr("TRIGGER", 'w', "No world %s", arg)
 				return Int(0)
 			}
@@ -1058,11 +1061,16 @@ func cmdTrigger(in *Interp, args string) Value {
 	line := AttrString{Text: text}
 	oldInc, oldRes := ms.incoming, ms.res
 	ms.incoming, ms.res = &line, nil
-	rq := &matchReq{hook: hook, text: text, world: world, global: global, list: list}
-	if hook >= 0 {
-		rq.line = nil
-	} else {
-		rq.line = &line
+	rq := &matchReq{hook: hook, text: text, world: world, global: global, list: list, byCommand: true}
+	rq.line = &line
+	if hook >= 0 && list == 0 {
+		// as for a real event, the text is shown before the hooks run
+		rq.display = func() {
+			old := in.Host
+			in.Host = in.base() // a hook's message is not part of $( ... ) output
+			in.showHookMessage(&hookTable[hook], world, line, false)
+			in.Host = old
+		}
 	}
 	n := in.findAndRun(rq)
 	ms.incoming, ms.res = oldInc, oldRes

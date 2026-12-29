@@ -215,7 +215,7 @@ hp is now 20
   matching the same line: one is picked **at random**. Give them distinct
   priorities or use `-F`.
 * **Unanchored regexps** firing on text you did not intend.
-* **Case.** Globs ignore case, regexps use smart-case.
+* **Case.** Globs ignore the case of A-Z (not of other letters), regexps use smart-case.
 * **Using `%1` expecting the first `*`.** It is the first *word*.
 * **Variables in the pattern.** Not substituted. Define from a macro.
 * **Triggers that send text** which comes back as a line that matches the same

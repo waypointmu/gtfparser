@@ -48,6 +48,18 @@ func (in *Interp) EvalExpr(src string) (Value, error) {
 // evalExpr compiles src once (the compiled closure tree is cached per
 // interpreter, keyed by source text) and runs it.
 func (in *Interp) evalExpr(src string) (Value, error) {
+	e := in.parseExpr(src)
+	for _, w := range e.warns {
+		in.warn("%s", w)
+	}
+	if e.err != nil {
+		return Int(0), e.err
+	}
+	return e.f()
+}
+
+// parseExpr compiles src, once per distinct text.
+func (in *Interp) parseExpr(src string) *exprEntry {
 	e := in.exprCache[src]
 	if e == nil {
 		p := &exprParser{in: in, s: src}
@@ -64,13 +76,20 @@ func (in *Interp) evalExpr(src string) (Value, error) {
 		}
 		in.exprCache[src] = e
 	}
-	for _, w := range e.warns {
-		in.warn("%s", w)
+	return e
+}
+
+// checkSub rejects the malformed substitutions tf would not compile inside an
+// expression.
+func (p *exprParser) checkSub() error {
+	switch n, kind, arg := parseSub(p.s[p.pos:]); {
+	case n == 0:
+	case kind == subErr:
+		return errors.New(arg)
+	case kind == subExpr:
+		return p.in.parseExpr(arg).err
 	}
-	if e.err != nil {
-		return Int(0), e.err
-	}
-	return e.f()
+	return nil
 }
 
 func (p *exprParser) ws() {
@@ -499,6 +518,9 @@ func (p *exprParser) parsePrimary0() (eval, error) {
 		return func() (Value, error) { return Str(p.in.selector(sel)), nil }, nil
 	case c == '%':
 		// macro-style substitution inside an expression
+		if err := p.checkSub(); err != nil {
+			return nil, err
+		}
 		n, text := p.in.expandOne(p.s[p.pos:])
 		if n > 1 && !p.in.subWarned || n > 1 && p.in.flag("pedantic") {
 			p.in.subWarned = true
@@ -511,6 +533,9 @@ func (p *exprParser) parsePrimary0() (eval, error) {
 		if p.pos+1 < len(p.s) && p.s[p.pos+1] == '[' && (!p.in.dollarWarned || p.in.flag("pedantic")) {
 			p.in.dollarWarned = true
 			p.warns = append(p.warns, "Warning: $[...] substitution in expression is legal, but redundant.  Try using (...) instead.")
+		}
+		if err := p.checkSub(); err != nil {
+			return nil, err
 		}
 		n, text := p.in.expandOne(p.s[p.pos:])
 		if n == 0 {

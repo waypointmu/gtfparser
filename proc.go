@@ -170,8 +170,20 @@ func cmdQuote(in *Interp, args string) Value {
 		in.warn("/quote: missing command character")
 		return Int(0)
 	}
-	p.Pre = strings.ReplaceAll(args[:i], "\\", "")
+	p.Pre = stripEscapes(args[:i])
 	src, body := args[i], strings.TrimSpace(args[i+1:])
+	if rest := args[i+1:]; strings.HasPrefix(rest, `"`) {
+		body = rest[1:]
+		for j := 0; j < len(body); j++ {
+			if body[j] == '\\' {
+				j++
+			} else if body[j] == '"' {
+				p.Suf, body = stripEscapes(body[j+1:]), body[:j]
+				break
+			}
+		}
+		body = stripEscapes(body)
+	}
 	if disp == 0 {
 		disp = 's'
 		if strings.TrimSpace(p.Pre) != "" {
@@ -179,7 +191,6 @@ func cmdQuote(in *Interp, args string) Value {
 		}
 	}
 	p.Disp = disp
-	body = strings.Trim(body, "\"")
 	var lines []string
 	shellStatus := 0 // exit status of a !command source: what a synchronous /quote returns
 	switch src {
@@ -447,4 +458,19 @@ func firstN(s string, n int) string {
 		return s[:n]
 	}
 	return s
+}
+
+// stripEscapes is tf's strip_escapes: each \ is removed and the character after it kept.
+func stripEscapes(s string) string {
+	if !strings.Contains(s, `\`) {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			i++
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
 }

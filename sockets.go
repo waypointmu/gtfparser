@@ -129,7 +129,7 @@ func specOf(ss []SocketInfo, i int) string {
 }
 
 func (in *Interp) socketIDHost() (SocketIDHost, bool) {
-	h, ok := in.Host.(SocketIDHost)
+	h, ok := in.base().(SocketIDHost)
 	return h, ok
 }
 
@@ -210,7 +210,7 @@ func sockKeyOf(k, folded string) bool {
 // (a client that does not share sessions always controls). world is a socket spec; with no
 // argument the current socket.
 func fnControl(in *Interp, a []Value) (Value, error) {
-	ch, ok := in.Host.(ControlHost)
+	ch, ok := in.base().(ControlHost)
 	if !ok {
 		return Str(""), nil
 	}
@@ -222,7 +222,7 @@ func fnControl(in *Interp, a []Value) (Value, error) {
 }
 
 func fnControlMine(in *Interp, a []Value) (Value, error) {
-	ch, ok := in.Host.(ControlHost)
+	ch, ok := in.base().(ControlHost)
 	if !ok {
 		return Int(1), nil
 	}

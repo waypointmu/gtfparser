@@ -2,22 +2,23 @@ package gtfparser
 
 import "testing"
 
-func TestGlobIgnoresCaseInOtherAlphabets(t *testing.T) {
+// As in tf, a glob ignores the case of A-Z only; a [set] ignores the case of
+// every letter.
+func TestGlobFoldsASCIIOnly(t *testing.T) {
 	in := New(nil)
 	for _, c := range []struct {
 		pat, line string
 		want      bool
 	}{
-		{"*москва*", "Москва зовёт", true},
-		{"*МОСКВА*", "москва зовёт", true},
-		{"*René*", "RENÉ arrives.", true},
-		{"rené *", "RENÉ arrives.", true},
-		{"*λέει*", "ΛΈΕΙ γεια", true},
-		{"{rené|иван} waves", "ИВАН waves", true},
-		{"*René*", "Rene arrives.", false}, // an accent is a different letter
-		{"*москва*", "Минск зовёт", false},
 		{"*hello*", "HELLO 😊", true},
-		{"*😊*", "hi 😊", true},
+		{"*москва*", "москва зовёт", true},
+		{"*москва*", "Москва зовёт", false},
+		{"*René*", "René arrives.", true},
+		{"*René*", "RENÉ arrives.", false},
+		{"*rené*", "RENé arrives.", true},
+		{"ÄPFEL", "äpfel", false},
+		{"[Ä]pfel", "äPFEL", true},
+		{"{rené|иван} waves", "ИВАН waves", false},
 		{"*😊*", "hi 🎉", false},
 		{"*田中*", "田中さんが来た", true},
 	} {

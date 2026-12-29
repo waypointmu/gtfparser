@@ -223,6 +223,8 @@ you swing the sword
 ```
 
 The older form `$name$` still exists but is discouraged.
+It also means that a bare `$name` in macro text is a macro substitution: write
+`$$` for a dollar sign (`/sh echo $$HOME`).
 
 ## Backslash escapes
 

@@ -55,7 +55,7 @@ Things that surprise people, all matching real tf, each locked in by a test:
   `2.`, `-2.0*1` prints `-2` and `0/0.0` prints `nan`.
 - Built-in *functions* win over same-named macros, which is how the standard
   library can wrap `echo()` in a `/echo` macro.
-- Globs match case-insensitively; `{a|b}` matches whole words.
+- Globs ignore the case of A-Z only (as tf does); `{a|b}` matches whole words, bounded by spaces or tabs.
 - Regexps are case-insensitive unless the pattern contains an uppercase letter.
 
 ## Known differences

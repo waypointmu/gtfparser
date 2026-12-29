@@ -86,7 +86,7 @@ func (in *Interp) limitRedraw(key string, f *limitFilter) bool {
 		state = "on"
 	}
 	in.notify("limit", key, state)
-	if lh, ok := in.Host.(LimitHost); ok {
+	if lh, ok := in.base().(LimitHost); ok {
 		return lh.Redraw(key) > 0
 	}
 	return !f.enabled // no screen: nothing is visible, so a limit can never match

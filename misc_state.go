@@ -30,8 +30,8 @@ type dataState struct {
 	// xhist are the histories of worlds a client holds that have no world record (a relay's world
 	// the client runs the scripts of): AddHistoryWorld, and /recall -w, /histsize -w and /log -w find them
 	xhist map[string]*history
-	w  watchState
-	ft map[string]bool // features declared by the client (see SetFeature)
+	w     watchState
+	ft    map[string]bool // features declared by the client (see SetFeature)
 
 	owner weak.Pointer[Interp] // guards against an Interp reusing a dead one's address
 }
@@ -408,7 +408,7 @@ func cmdFeatures(in *Interp, args string) Value {
 // client that wants a dump (or a panic) implements it, otherwise it is
 // refused loudly.
 func cmdCore(in *Interp, args string) Value {
-	if _, ok := in.Host.(Notifier); !ok {
+	if _, ok := in.base().(Notifier); !ok {
 		return in.unsupported("/core")
 	}
 	in.notify("core", strings.TrimSpace(args))
@@ -425,7 +425,7 @@ func cmdReboot(in *Interp, args string) Value {
 		in.warn("/reboot: unexpected argument: %s", strings.TrimSpace(rest))
 		return Int(0)
 	}
-	rh, ok := in.Host.(RebootHost)
+	rh, ok := in.base().(RebootHost)
 	if !ok {
 		return in.unsupported("/reboot")
 	}

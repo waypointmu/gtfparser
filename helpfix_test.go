@@ -72,7 +72,7 @@ func TestSetenvReachesSh(t *testing.T) {
 	in := New(h, WithoutEnvironment())
 	in.ExecFull("/set GTF_HF_PLAIN=plain")
 	in.ExecFull("/setenv GTF_HF_EXPORTED=exported")
-	in.ExecFull(`/sh echo "[$GTF_HF_PLAIN] [$GTF_HF_EXPORTED]"`)
+	in.ExecFull(`/sh echo "[$$GTF_HF_PLAIN] [$$GTF_HF_EXPORTED]"`)
 	if got := strings.Join(h.out, "|"); got != "[] [exported]" {
 		t.Fatalf("got %q", got)
 	}

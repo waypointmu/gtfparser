@@ -91,6 +91,8 @@ type Interp struct {
 	procWorld               string          // the world a running /repeat -w sends its bare lines to ("" = the front world)
 	varHookDepth            int             // VARCHANGE hooks running inside one another (fireVarChange)
 	envNames                map[string]bool // the variables that came from the process environment (IsEnvVar)
+	outLines                int             // lines echoed by this top-level execution (Limits.MaxOutput)
+	loadDepth               int             // nested LoadFile calls (Limits.MaxLoadDeep)
 	subWarned, dollarWarned bool            // one-time expression warnings (tf's statics)
 	fnParent                string          // the command that was running when the current builtin function was called
 	inEval                  int             // depth of /eval (see warnEval)
@@ -103,6 +105,10 @@ type Interp struct {
 	readDepth               int
 	mail                    map[string]*mailInfo
 	subFail                 bool // a $[...] substitution failed: the statement and its macro are abandoned
+	aborted                 bool // the running macro body, /eval or line is being abandoned after an error
+	macroFailed             bool // the last macro call was abandoned or refused
+	fixedExpr               bool // the /test, /return or /result being run had nothing substituted into it
+	lineLevel               int  // command lines and /eval running, counted towards %max_recur
 	exported                map[string]bool
 	cmdSpecs                map[string]CommandSpec
 	funcSpecs               map[string]FuncSpec
@@ -175,10 +181,13 @@ func New(h Host, opts ...Option) *Interp {
 		}
 	}
 	for name, sp := range specialVars {
+		if sp.kind == "str" && in.envNames[name] {
+			continue // TERM, MAIL, TZ, LANG ...: the environment's value stands
+		}
 		in.globals[name] = sp.initial()
 	}
 	setSigFigs(15)
-	in.SetIdentity(in.ident)                 // %version, %app_version: the host's (WithIdentity), else the library's own
+	in.SetIdentity(in.ident) // %version, %app_version: the host's (WithIdentity), else the library's own
 	// the constants stdlib.tf's "/test pi:=2 * acos(0)" and "/test e:=exp(1)" define
 	for name, src := range map[string]string{"pi": "2 * acos(0)", "e": "exp(1)"} {
 		if v, err := in.evalExpr(src); err == nil {
@@ -223,6 +232,9 @@ func (in *Interp) warnEval(f string, a ...any) {
 func (in *Interp) warn(f string, a ...any) {
 	cmd := in.curCmd
 	for _, x := range a {
+		if e, ok := x.(error); ok && errors.Is(e, errAbort) {
+			return
+		}
 		if ce, ok := x.(*cmdErr); ok {
 			cmd = ce.cmd
 		}
@@ -660,7 +672,10 @@ func (in *Interp) runSub(kind byte, arg string) string {
 	if strings.HasPrefix(arg, "world_") && validWorldField(arg[6:]) {
 		return "" // no current world: tf expands the world macros to nothing
 	}
+	old := in.Host
+	in.Host = in.base() // a message, not part of $( ... ) output
 	in.echo("% macro not defined: " + arg)
+	in.Host = old
 	return ""
 }
 
@@ -668,6 +683,9 @@ func (in *Interp) runSub(kind byte, arg string) string {
 // a substitution), kind and argument. It does not depend on interpreter state.
 func parseSub(s string) (int, byte, string) {
 	if len(s) < 2 {
+		if s == "$" {
+			return 1, subMacro, ""
+		}
 		return 0, 0, ""
 	}
 	switch s[0] {
@@ -703,6 +721,11 @@ func parseSub(s string) (int, byte, string) {
 			for j < len(s) && s[j] >= '0' && s[j] <= '9' {
 				j++
 			}
+		case (c == 'L' || c == 'P') && len(s) > 2 && s[2] >= '0' && s[2] <= '9':
+			// "%L1x" and "%P1x" are %L1 and %P1 followed by "x", as "%1x" is
+			for j = 2; j < len(s) && s[j] >= '0' && s[j] <= '9'; {
+				j++
+			}
 		case isIdentStart(c):
 			for j < len(s) && isIdentChar(s[j]) {
 				j++
@@ -715,7 +738,7 @@ func parseSub(s string) (int, byte, string) {
 		if j < len(s) && s[j] == '-' && c != '#' && c != '?' {
 			// %name-default: the default runs to the next blank or %;
 			k := j + 1
-			for k < len(s) && s[k] != ' ' && s[k] != '\t' && !(s[k] == '%' && k+1 < len(s) && (s[k+1] == ';' || s[k+1] == '|')) {
+			for k < len(s) && s[k] != ' ' && s[k] != '\t' && !(s[k] == '%' && k+1 < len(s) && (s[k+1] == ';' || s[k+1] == '|' || s[k+1] == '\\')) {
 				if s[k] == '\\' && k+1 < len(s) {
 					k += 2
 					continue
@@ -748,9 +771,62 @@ func parseSub(s string) (int, byte, string) {
 				return end + 1, subMacro, s[2:end]
 			}
 			return len(s), subErr, "unmatched ${"
+		case '$': // "$$" is a literal "$", which the callers handle
+		default:
+			n, name := bareMacroName(s)
+			return n, subMacro, name
 		}
 	}
 	return 0, 0, ""
+}
+
+// bareMacroName reads "$name" (no braces) as tf's macsub does: the first
+// character whatever it is, then up to a blank, punctuation, "}", "$" (which
+// is used up: "$a$b" is a's body followed by "b") or the end of the statement.
+// The name may hold substitutions of its own and may be empty.
+func bareMacroName(s string) (int, string) {
+	j := 1
+	for j < len(s) {
+		c := s[j]
+		switch {
+		case c == '}' || isBlank(c):
+			return j, s[1:j]
+		case c == '\\':
+			j += 2
+		case c == '%':
+			if j+1 >= len(s) {
+				j++
+				continue
+			}
+			switch s[j+1] {
+			case ';', '|', '\\':
+				return j, s[1:j]
+			case '%':
+				j += 2
+				continue
+			}
+			n, _, _ := parseSub(s[j:])
+			j += max(n, 1)
+		case c == '$':
+			if j+1 < len(s) && s[j+1] == '$' {
+				for j++; j < len(s) && s[j] == '$'; j++ {
+				}
+				continue
+			}
+			return j + 1, s[1:j]
+		default:
+			for j++; j < len(s) && !isPunct(s[j]) && !isBlank(s[j]); j++ {
+			}
+		}
+	}
+	return len(s), s[1:]
+}
+
+func isBlank(c byte) bool { return c == ' ' || c >= '\t' && c <= '\r' }
+
+// isPunct is C's ispunct for ASCII.
+func isPunct(c byte) bool {
+	return c > ' ' && c < 0x7f && !(c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z')
 }
 
 // matchCloseCmd finds the ')' ending $( ... ); a literal ')' is written "\)".
@@ -779,6 +855,19 @@ type captureHost struct {
 
 func (c *captureHost) Echo(t string) { c.lines = append(c.lines, t) }
 
+// base is the client's Host without the wrappers that capture output, for asking
+// what the client can do: capturing must not hide its optional capabilities.
+func (in *Interp) base() Host {
+	h := in.Host
+	for {
+		c, ok := h.(*captureHost)
+		if !ok {
+			return h
+		}
+		h = c.Host
+	}
+}
+
 // captureCmd runs cmd as a macro body and returns its echoed output joined
 // into one line.
 func (in *Interp) captureCmd(cmd string) string {
@@ -789,13 +878,16 @@ func (in *Interp) captureCmd(cmd string) string {
 	old := in.Host
 	ch := &captureHost{Host: old}
 	in.Host = ch
-	in.pushFrame(in.fr.name, in.fr.text)
-	in.fr.words, in.fr.offs = in.fr.parent.words, in.fr.parent.offs
-	oldExp := in.noExp
-	in.noExp = false
-	in.execText(cmd)
-	in.noExp = oldExp
-	in.popFrame()
+	// same scope as the statement around it: /let and /shift inside reach the macro
+	oldExp, oldTyped := in.noExp, in.typedFr
+	in.noExp, in.typedFr = false, nil
+	in.execText(cmdsubText(cmd))
+	in.noExp, in.typedFr = oldExp, oldTyped
+	if in.aborted { // the statement holding the $( ) is abandoned too
+		in.aborted = false
+		in.ctl = ctlNone
+		in.subFail = true
+	}
 	in.Host = old
 	return strings.Join(ch.lines, " ")
 }
@@ -818,6 +910,19 @@ func splitList(text string) []string {
 					i = end
 				}
 			}
+			// nor does a %; inside a string of $[ ... ] ("$$[" is literal text)
+			if i+1 < len(text) && text[i+1] == '[' && (i == 0 || text[i-1] != '$') {
+				if end := matchClose(text, i+1, '[', ']'); end >= 0 {
+					i = end
+				}
+			}
+		case '(':
+			// the same for a string in the condition of /if, /elseif and /while
+			if endsInCondKeyword(text[st:i]) {
+				if end := matchClose(text, i, '(', ')'); end >= 0 {
+					i = end
+				}
+			}
 		case '%':
 			if i+1 < len(text) {
 				if text[i+1] == '%' {
@@ -830,7 +935,8 @@ func splitList(text string) []string {
 					continue
 				}
 				switch text[i+1] {
-				case ';', '|':
+				case ';', '|', '\\': // tf: "%\" ends a statement like "%;"
+
 					out = append(out, strings.TrimRight(text[st:i], " \t"))
 					if text[i+1] == '|' {
 						pipeNext = true
@@ -850,6 +956,16 @@ func splitList(text string) []string {
 	return append(out, text[st:])
 }
 
+func endsInCondKeyword(s string) bool {
+	s = strings.ToLower(strings.TrimRight(s, " \t"))
+	for _, k := range []string{"/if", "/elseif", "/while"} {
+		if strings.HasSuffix(s, k) {
+			return true
+		}
+	}
+	return false
+}
+
 // Exec runs a typed or loaded line at TF's "keyword" substitution level:
 // nothing is substituted and %; does not split the line, except after a
 // leading /if or /while (whose bodies are lists).
@@ -859,12 +975,16 @@ func (in *Interp) Exec(text string) Value {
 	old := in.noExp
 	in.noExp = true
 	defer func() { in.noExp = old }()
+	if t == "" {
+		return Int(1)
+	}
+	if !in.enterLine() {
+		return Int(0)
+	}
+	defer in.leaveLine()
 	switch stmtWord(t) {
 	case "/if", "/while", "/break", "/else", "/elseif", "/endif", "/done", "/then", "/do":
 		return in.execText(t)
-	}
-	if t == "" {
-		return Int(1)
 	}
 	return in.execStmts([]string{t}) // one statement, unsplit
 }
@@ -876,16 +996,63 @@ func (in *Interp) ExecFull(text string) Value {
 	old := in.noExp
 	in.noExp = false
 	defer func() { in.noExp = old }()
+	if text == "" || !in.enterLine() {
+		return Int(1)
+	}
+	defer in.leaveLine()
 	return in.execText(text)
+}
+
+// A command line (typed, a line of a file, /eval, a /repeat run) is one level of
+// %max_recur, as a macro call is; a trigger or hook the client fires is not.
+func (in *Interp) enterLine() bool {
+	if in.depth+in.lineLevel >= in.maxRecur() {
+		in.warn("recursion count exceeded %%max_recur (%d)", in.maxRecur())
+		return false
+	}
+	in.lineLevel++
+	return true
+}
+
+func (in *Interp) leaveLine() {
+	in.lineLevel--
+	in.endProg()
+}
+
+// errAbort fails an expression that called a macro which was itself abandoned.
+// tf says nothing more about it: the macro has already reported why.
+var errAbort = errors.New("macro failed")
+
+// abort abandons the running macro (or trigger body, or line), as tf does on an
+// error while substituting or evaluating; its caller continues.
+func (in *Interp) abort() {
+	in.subFail = false
+	in.retv = Int(0)
+	in.ctl = ctlReturn
+	in.aborted = true
+}
+
+// endProg is the end of one of tf's "programs" (a macro body, /eval, a command
+// line): an abort stops there. It reports whether the program failed.
+func (in *Interp) endProg() bool {
+	if !in.aborted {
+		return false
+	}
+	in.aborted = false
+	if in.ctl == ctlReturn {
+		in.ctl = ctlNone
+	}
+	return true
 }
 
 func (in *Interp) execText(text string) Value {
 	c := in.split(text)
 	if len(c.diags) > 0 {
 		for _, d := range c.diags {
-			in.warn("%s", d)
+			in.warnEval("%s", d)
 		}
 		if c.failed {
+			in.aborted = true
 			return in.leaf(Int(0))
 		}
 	}
@@ -895,14 +1062,18 @@ func (in *Interp) execText(text string) Value {
 // split is splitList plus the structural check, with a per-interpreter
 // cache; the result must not be modified (execStmts copies before it does).
 func (in *Interp) split(text string) *compiled {
-	if c, ok := in.stmtCache[text]; ok {
+	key := text
+	if in.noExp { // unsubstituted text is checked for less
+		key = "\x00" + text
+	}
+	if c, ok := in.stmtCache[key]; ok {
 		return c
 	}
-	c := in.compileStmts(splitList(text), false)
+	c := in.compileStmts(splitList(text), false, !in.noExp)
 	if len(in.stmtCache) >= cacheMax {
 		in.stmtCache = map[string]*compiled{}
 	}
-	in.stmtCache[text] = c
+	in.stmtCache[key] = c
 	return c
 }
 
@@ -944,7 +1115,7 @@ func (in *Interp) execStmtsR(stmts []string, rows []int) Value {
 			}
 			stmts[i] = st // marker (if any) consumed
 		}
-		if st == blankStmt {
+		if st == blankStmt || st == emptyStmt {
 			res = in.leaf(in.sendLine(""))
 			continue
 		}
@@ -991,6 +1162,19 @@ func (in *Interp) condition(expr string) bool {
 	v, err := in.evalExpr(expr)
 	if err != nil {
 		in.warn("%v", err)
+		return false
+	}
+	return v.Truth()
+}
+
+// ifCondition is condition for /if and /while, where an error abandons the macro.
+func (in *Interp) ifCondition(expr string) bool {
+	v, err := in.evalExpr(expr)
+	if err != nil {
+		in.warn("%v", err)
+	}
+	if err != nil || in.subFail {
+		in.abort()
 		return false
 	}
 	return v.Truth()
@@ -1084,7 +1268,13 @@ func (in *Interp) execIf(stmts []string, i int, rows []int) (Value, int) {
 	}
 	// a body that begins on the same statement as its condition may itself
 	// open an /if whose /endif must not close this one
+	// "/if (x) /endif", "/else /endif": the closer is on the same statement
+	closed := false
 	inline := func(r string) {
+		if depth == 0 && isBare(r, "/endif") {
+			closed = true
+			return
+		}
 		ifs, _ := openers(r)
 		depth += ifs
 		addBody(r)
@@ -1101,6 +1291,11 @@ func (in *Interp) execIf(stmts []string, i int, rows []int) (Value, int) {
 	}
 	start(rest)
 	end := len(stmts) - 1
+	if closed {
+		end = i
+		brs = append(brs, cur)
+		goto run
+	}
 	for j := i + 1; j < len(stmts); j++ {
 		st := strings.TrimLeft(stmts[j], " \t")
 		row = rowAt(rows, j)
@@ -1124,12 +1319,22 @@ func (in *Interp) execIf(stmts []string, i int, rows []int) (Value, int) {
 			} else if r != "" {
 				inline(r)
 			}
+			if closed {
+				brs = append(brs, cur)
+				end = j
+				goto run
+			}
 			continue
 		case depth == 0 && w == "/then":
 			cur.inBody = true
 			_, r := firstWord(st)
 			if r != "" {
 				inline(r)
+			}
+			if closed {
+				brs = append(brs, cur)
+				end = j
+				goto run
 			}
 			continue
 		}
@@ -1142,6 +1347,7 @@ func (in *Interp) execIf(stmts []string, i int, rows []int) (Value, int) {
 	}
 	brs = append(brs, cur)
 run:
+	ran := false
 	res := Int(0)
 	for _, b := range brs {
 		if b.hasCond {
@@ -1150,16 +1356,25 @@ run:
 				if d := in.dbg; d != nil && !d.busy && in.dbgStmt(b.head, b.headRow) {
 					return Int(0), end
 				}
-				ok = in.condition(b.cond)
+				ok = in.ifCondition(b.cond)
 			} else {
 				ok = in.execStmtsR(b.condList, b.condRows).Truth()
+			}
+			if in.ctl != ctlNone {
+				return Int(0), end
 			}
 			if !ok {
 				continue
 			}
 		}
-		res = in.execStmtsR(b.body, b.bodyRows)
+		ran = len(b.body) > 0
+		if ran {
+			res = in.execStmtsR(b.body, b.bodyRows)
+		}
 		break
+	}
+	if !ran {
+		res = in.lastRet // nothing ran: %? stays as it was (or as the condition left it)
 	}
 	return res, end
 }
@@ -1181,9 +1396,12 @@ func (in *Interp) execWhile(stmts []string, i int, rows []int) (Value, int) {
 	}
 	isExpr := false
 	depth0 := 0
+	closed := false
 	if e, r, ok := parenExpr(rest); ok {
 		cond, isExpr = e, true
-		if r != "" {
+		if isBare(r, "/done") {
+			closed = true
+		} else if r != "" {
 			_, wh := openers(r)
 			depth0 += wh
 			add(&body, &bodyRows, r)
@@ -1193,6 +1411,10 @@ func (in *Interp) execWhile(stmts []string, i int, rows []int) (Value, int) {
 	}
 	depth, end := depth0, len(stmts)-1
 	inBody := isExpr
+	if closed {
+		end = i
+		goto run
+	}
 	for j := i + 1; j < len(stmts); j++ {
 		s2 := strings.TrimLeft(stmts[j], " \t")
 		row = rowAt(rows, j)
@@ -1209,6 +1431,10 @@ func (in *Interp) execWhile(stmts []string, i int, rows []int) (Value, int) {
 		case depth == 0 && (w == "/do"):
 			inBody = true
 			_, r := firstWord(s2)
+			if isBare(r, "/done") {
+				end = j
+				goto run
+			}
 			if r != "" {
 				_, wh := openers(r)
 				depth += wh
@@ -1224,6 +1450,7 @@ func (in *Interp) execWhile(stmts []string, i int, rows []int) (Value, int) {
 	}
 run:
 	res := Int(0)
+	ran := false
 	// %max_iter is documented but unused in tf; runaway loops end at max_instr
 	for {
 		var ok bool
@@ -1231,14 +1458,14 @@ run:
 			if d := in.dbg; d != nil && !d.busy && in.dbgStmt(st, headRow) {
 				break
 			}
-			ok = in.condition(cond)
+			ok = in.ifCondition(cond)
 		} else {
 			ok = in.execStmtsR(condList, condRows).Truth()
 		}
-		if !ok {
+		if !ok || in.ctl != ctlNone {
 			break
 		}
-		res = in.execStmtsR(body, bodyRows)
+		res, ran = in.execStmtsR(body, bodyRows), true
 		if in.ctl == ctlBreak {
 			in.brk--
 			if in.brk <= 0 {
@@ -1250,8 +1477,16 @@ run:
 			break
 		}
 	}
+	// a list condition's status is the loop's; with an expression it is the
+	// body's, or what %? was if the body never ran
+	if in.ctl == ctlNone && (!isExpr || !ran) {
+		res = in.lastRet
+	}
 	return res, end
 }
+
+// isBare reports whether st is just the word kw.
+func isBare(st, kw string) bool { return strings.EqualFold(strings.TrimSpace(st), kw) }
 
 // execOne runs a single statement: a command or text for the current world.
 func (in *Interp) execOne(st string) Value {
@@ -1264,7 +1499,7 @@ func (in *Interp) execOne(st string) Value {
 	}
 	w, _ := firstWord(st)
 	lw := strings.ToLower(w)
-	if rawCmds[strings.TrimLeft(lw, "/!@")] {
+	if rawCmds[strings.TrimLeft(lw, "/!@")] && !(strings.HasPrefix(lw, "/!") && noNegate(strings.TrimLeft(lw, "/!"))) {
 		neg := strings.HasPrefix(w, "/!")
 		name := strings.TrimLeft(lw, "/!@")
 		_, args := firstWord(st)
@@ -1279,6 +1514,12 @@ func (in *Interp) execOne(st string) Value {
 	}
 	if len(line) == 0 || line[0] != '/' {
 		return in.leaf(in.sendLine(line))
+	}
+	switch strings.TrimPrefix(lw, "/") {
+	case "test", "return", "result", "@test", "@return", "@result":
+		// tf compiles these with the body when nothing in them is substituted
+		in.fixedExpr = !in.hasSubstitution(st)
+		defer func() { in.fixedExpr = false }()
 	}
 	return in.dispatchLine(line, func() bool {
 		// tf decides "no value" from the unexpanded text: "/set x %*" has a value
@@ -1310,15 +1551,19 @@ func (in *Interp) dispatchLine(line string, rawSet func() bool) Value {
 		in.typedNext = in.typedFr != nil && in.fr == in.typedFr
 		// a macro's arguments never end in blanks (tf's argument vector is cut at the last word)
 		res = in.callMacro(m, strings.TrimRight(args, " \t"), false)
-	} else if _, ok := in.cmds[strings.ToLower(nm)]; ok && !in.nativeHidden(strings.ToLower(nm)) {
+	} else if _, ok := in.cmds[strings.ToLower(nm)]; ok && !in.nativeHidden(strings.ToLower(nm)) && !(neg && !forceBuiltin && noNegate(nm)) {
 		ln := strings.ToLower(nm)
 		in.rawSetValue = false
 		if ln == "set" || ln == "let" || ln == "setenv" {
 			in.rawSetValue = rawSet()
 		}
+		assigns := in.rawSetValue || strings.Contains(args, "=") && (ln == "set" || ln == "let" || ln == "setenv")
 		res = in.runBuiltin(ln, args)
+		if assigns && res.Truth() {
+			res = in.lastRet // as a command, a successful assignment leaves %? as it was
+		}
 		in.rawSetValue = false
-		if ln != "set" && ln != "let" {
+		if ln != "set" && ln != "let" && ln != "setenv" {
 			in.userRes = res
 		}
 	} else if forceBuiltin {
@@ -1326,9 +1571,19 @@ func (in *Interp) dispatchLine(line string, rawSet func() bool) Value {
 		res = in.leaf(Int(0))
 	} else {
 		in.noMacro(nm)
-		res = in.leaf(Int(0))
+		res = in.lastRet // unchanged, unless the NOMACRO hook ran something
 	}
 	return negate(res, neg)
+}
+
+// noNegate reports the commands tf does not find under "/!": it compiles
+// them as statements of their own, not as commands.
+func noNegate(name string) bool {
+	switch strings.ToLower(name) {
+	case "test", "result", "return":
+		return true
+	}
+	return false
 }
 
 // leaf records the value of a command as the macro's result (tf's user_result).
@@ -1339,10 +1594,29 @@ func (in *Interp) leaf(v Value) Value {
 
 // abortStmt ends the running macro after a failed substitution, as tf does.
 func (in *Interp) abortStmt() Value {
-	in.subFail = false
-	in.retv = Int(0)
-	in.ctl = ctlReturn
+	in.abort()
 	return Int(0)
+}
+
+// hasSubstitution reports whether running st substitutes anything into it.
+func (in *Interp) hasSubstitution(st string) bool {
+	if strings.IndexAny(st, "%$") < 0 {
+		return false
+	}
+	t := in.templates[st]
+	if t == nil {
+		t = compileTemplate(st)
+		if len(in.templates) >= cacheMax {
+			in.templates = map[string]*template{}
+		}
+		in.templates[st] = t
+	}
+	for _, sg := range t.segs {
+		if sg.kind == segSub {
+			return true
+		}
+	}
+	return false
 }
 
 func negate(v Value, neg bool) Value {
@@ -1384,8 +1658,9 @@ func (in *Interp) callMacroArgs(m *Macro, args []string) Value {
 func (in *Interp) callMacro(m *Macro, args string, asFunc bool) Value {
 	typed := in.typedNext
 	in.typedNext = false
-	if in.depth >= in.maxRecur() {
+	if in.depth+in.lineLevel >= in.maxRecur() {
 		in.warn("recursion count exceeded %%max_recur (%d)", in.maxRecur())
+		in.macroFailed = true
 		return Int(0)
 	}
 	if m.ID != 0 || m.native == nil { // a native run as a bare command is no macro
@@ -1433,7 +1708,10 @@ func (in *Interp) callMacro(m *Macro, args string, asFunc bool) Value {
 		res = in.execText(m.Body)
 	}
 	in.noExp = oldExp
-	if in.ctl == ctlReturn {
+	failed := in.endProg()
+	if failed {
+		res = in.leaf(Int(0))
+	} else if in.ctl == ctlReturn {
 		res = in.retv
 	} else if asFunc {
 		res = in.userRes
@@ -1457,6 +1735,7 @@ func (in *Interp) callMacro(m *Macro, args string, asFunc bool) Value {
 	}
 	in.depth--
 	in.curCmd = oldCmd
+	in.macroFailed = failed
 	return res
 }
 
@@ -1511,7 +1790,11 @@ func (in *Interp) callFuncTf(name string, args []Value, isTf bool) (Value, error
 		for i, a := range args {
 			strs[i] = a.String()
 		}
-		return in.callMacroArgs(m, strs), nil
+		v := in.callMacroArgs(m, strs)
+		if in.macroFailed {
+			return v, errAbort
+		}
+		return v, nil
 	}
 	if f := extFunc(name); f != nil {
 		return f(in, args)
@@ -1521,7 +1804,11 @@ func (in *Interp) callFuncTf(name string, args []Value, isTf bool) (Value, error
 		for i, a := range args {
 			strs[i] = a.String()
 		}
-		return in.callMacroArgs(&Macro{Name: name, native: fn}, strs), nil
+		v := in.callMacroArgs(&Macro{Name: name, native: fn}, strs)
+		if in.macroFailed {
+			return v, errAbort
+		}
+		return v, nil
 	}
 	return Int(0), fmt.Errorf("%s: no such function", name)
 }
@@ -1533,7 +1820,9 @@ func (in *Interp) echo(text string) {
 			return
 		}
 	}
-	in.Host.Echo(text)
+	if in.countOutput() {
+		in.Host.Echo(text)
+	}
 }
 
 // echoOpts is echo with /echo's options: a host that implements EchoHost
@@ -1550,7 +1839,9 @@ func (in *Interp) echoOpts(o EchoOpts, text string) Value {
 				return Int(1)
 			}
 		}
-		h.EchoTo(o, text)
+		if in.countOutput() {
+			h.EchoTo(o, text)
+		}
 		return Int(1)
 	}
 	return in.echoText(text, o.Attrs, o.Markup, "")
@@ -1567,13 +1858,17 @@ func environ(skip bool) []string {
 // per top-level execution, and an abort (/exit, interrupt, limits) ends there.
 func (in *Interp) enter() func() {
 	if in.nest == 0 {
-		in.instr = 0
+		in.instr, in.outLines = 0, 0
 	}
 	in.nest++
 	return func() {
 		in.nest--
-		if in.nest == 0 && (in.ctl == ctlExit || in.ctl == ctlReturn) {
-			in.ctl = ctlNone
+		// a /break with no loop around it ends with the line that ran it
+		if in.nest == 0 {
+			in.aborted = false
+		}
+		if in.nest == 0 && (in.ctl == ctlExit || in.ctl == ctlReturn || in.ctl == ctlBreak) {
+			in.ctl, in.brk = ctlNone, 0
 		}
 		// tf runs every command line in a scope of its own (prog_run's
 		// pushvarscope), so a /let typed at top level lasts only until the
@@ -1589,6 +1884,9 @@ var braceSelRE = regexp.MustCompile(`(?s)^(?:#|\?|\*(?:-.*)?|-?[0-9]+(?:-.*)?|-?
 // validBraceSel reports whether the inside of %{...} is something tf's
 // varsub() accepts; anything else is a "bad substitution" error.
 func validBraceSel(sel string) bool {
+	if sel == "" {
+		return true
+	}
 	if !braceSelRE.MatchString(sel) {
 		return false
 	}

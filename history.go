@@ -794,7 +794,7 @@ func cmdRecall(in *Interp, args string) Value {
 	}
 	var stack []shownLine // earliest line last; we prepend as we walk back
 	push := func(s string) { stack = append(stack, shownLine{text: s}) }
-	rh, hostRecalls := in.Host.(RecallHost)
+	rh, hostRecalls := in.base().(RecallHost)
 	hostRecalls = hostRecalls && in.outIsScreen()
 	count := 0
 	if n0 <= n1 && (!have0 || !have1 || !tv0.After(tv1)) {

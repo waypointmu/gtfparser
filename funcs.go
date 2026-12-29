@@ -6,7 +6,6 @@ import (
 	"math/rand"
 	"os"
 	"strings"
-	"time"
 )
 
 type fn func(in *Interp, a []Value) (Value, error)
@@ -45,19 +44,17 @@ func init() {
 			return Int(lo + rand.Int63n(hi-lo+1)), nil
 		},
 		"eval": func(in *Interp, a []Value) (Value, error) {
-			return in.ExecFull(str(a, 0)), nil
+			return in.evalText(str(a, 0), false), nil
 		},
 		"regmatch": fnRegmatch,
 		"getopts":  fnGetopts,
 		"systype":  func(in *Interp, a []Value) (Value, error) { return Str("unix"), nil },
-		"cputime": func(in *Interp, a []Value) (Value, error) {
-			return Real(float64(time.Now().UnixNano()%1e12) / 1e9), nil
-		},
-		"acos":   func(in *Interp, a []Value) (Value, error) { return Real(math.Acos(fnum(a, 0))), nil },
-		"asin":   func(in *Interp, a []Value) (Value, error) { return Real(math.Asin(fnum(a, 0))), nil },
-		"atan":   func(in *Interp, a []Value) (Value, error) { return Real(math.Atan(fnum(a, 0))), nil },
-		"getpid": func(in *Interp, a []Value) (Value, error) { return Int(int64(os.Getpid())), nil },
-		"echo":   fnEchoAttr, // echo(text [, attrs [, inline [, dest]]])
+		"cputime":  func(in *Interp, a []Value) (Value, error) { return cpuTime(), nil },
+		"acos":     func(in *Interp, a []Value) (Value, error) { return Real(math.Acos(fnum(a, 0))), nil },
+		"asin":     func(in *Interp, a []Value) (Value, error) { return Real(math.Asin(fnum(a, 0))), nil },
+		"atan":     func(in *Interp, a []Value) (Value, error) { return Real(math.Atan(fnum(a, 0))), nil },
+		"getpid":   func(in *Interp, a []Value) (Value, error) { return Int(int64(os.Getpid())), nil },
+		"echo":     fnEchoAttr, // echo(text [, attrs [, inline [, dest]]])
 		"send": func(in *Interp, a []Value) (Value, error) {
 			for _, c := range str(a, 2) {
 				if !strings.ContainsRune("o1nu0fh", c) {
@@ -127,6 +124,7 @@ func fnRegmatch(in *Interp, a []Value) (Value, error) {
 	s := str(a, 1)
 	loc := re.match(s, 0)
 	if loc == nil {
+		in.fr.regs, in.fr.pl, in.fr.pr = []string{}, "", ""
 		return Int(0), nil
 	}
 	var regs []string

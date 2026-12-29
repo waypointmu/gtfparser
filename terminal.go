@@ -150,14 +150,14 @@ func (in *Interp) varInt(name string) int {
 
 // curWorld is the foreground world's name ("" with no WorldHost or no world).
 func (in *Interp) curWorld() string {
-	if w, ok := in.Host.(WorldHost); ok {
+	if w, ok := in.base().(WorldHost); ok {
 		return w.ForegroundWorld()
 	}
 	return ""
 }
 
 func (in *Interp) hasNotifier() bool {
-	_, ok := in.Host.(Notifier)
+	_, ok := in.base().(Notifier)
 	return ok
 }
 
@@ -301,7 +301,7 @@ func (in *Interp) FitScreen() {
 	if !in.varOn("visual") {
 		return
 	}
-	if vh, ok := in.Host.(VisualHost); ok && !vh.CanVisual() {
+	if vh, ok := in.base().(VisualHost); ok && !vh.CanVisual() {
 		in.setGlobal("visual", Str("off")) // refused without a warning, as tf does on a terminal that cannot do it
 		return
 	}
@@ -515,7 +515,7 @@ func (in *Interp) togMoreOff() {
 }
 
 func (in *Interp) winlines() int {
-	if w, ok := in.Host.(WindowHost); ok {
+	if w, ok := in.base().(WindowHost); ok {
 		return w.WinLines()
 	}
 	_, l := in.termSize()
@@ -539,7 +539,7 @@ func fnMorepaused(in *Interp, a []Value) (Value, error) {
 	if len(a) > 0 {
 		world = a[0].String()
 	}
-	if h, ok := in.Host.(MoreHost); ok {
+	if h, ok := in.base().(MoreHost); ok {
 		return Bool(h.MorePaused(world)), nil
 	}
 	return Bool(in.moreFor(world).Paused), nil
@@ -560,7 +560,7 @@ func (in *Interp) moresize(flags, world string) (int, bool) {
 			return 0, false
 		}
 	}
-	if h, ok := in.Host.(MoreHost); ok {
+	if h, ok := in.base().(MoreHost); ok {
 		return h.MoreSize(flags, world), true
 	}
 	m := in.moreFor(world)
@@ -607,7 +607,7 @@ func fnNactiveMore(in *Interp, a []Value) (Value, error) {
 
 // moreScroll is clear_more() on the display window's counters.
 func (in *Interp) moreScroll(n int) int {
-	if h, ok := in.Host.(MoreHost); ok {
+	if h, ok := in.base().(MoreHost); ok {
 		return h.MoreScroll(n)
 	}
 	m := in.moreFor("")
@@ -661,7 +661,7 @@ func fnMorescroll(in *Interp, a []Value) (Value, error) {
 
 // dokeyPause is pause_screen().
 func (in *Interp) dokeyPause() int {
-	if h, ok := in.Host.(MoreHost); ok {
+	if h, ok := in.base().(MoreHost); ok {
 		if h.MorePaused("") {
 			return 0
 		}
@@ -706,7 +706,7 @@ func (in *Interp) SetPrompt(world, text string) {
 		world = in.curWorld()
 	}
 	in.ts().prompts[fold(world)] = text
-	if h, ok := in.Host.(PromptHost); ok {
+	if h, ok := in.base().(PromptHost); ok {
 		h.SetPrompt(world, text)
 	}
 	in.notify("prompt", world, text)
@@ -719,7 +719,7 @@ func (in *Interp) SetPrompt(world, text string) {
 }
 
 func (in *Interp) haveCurrentWorld() (string, bool) {
-	w, ok := in.Host.(WorldHost)
+	w, ok := in.base().(WorldHost)
 	if !ok {
 		return "", false
 	}
@@ -746,7 +746,7 @@ func fnFakeRecv(in *Interp, a []Value) (Value, error) {
 		}
 		raw = true
 	}
-	wh, ok := in.Host.(WorldHost)
+	wh, ok := in.base().(WorldHost)
 	if world == "" && ok {
 		world = wh.ForegroundWorld()
 	}

@@ -135,7 +135,7 @@ func (in *Interp) execBody(body string) Value {
 	c := in.split(body)
 	if len(c.diags) > 0 {
 		for _, d := range c.diags {
-			in.warn("%s", d)
+			in.warnEval("%s", d)
 		}
 		if c.failed {
 			return in.leaf(Int(0))
@@ -267,10 +267,13 @@ func (in *Interp) dbgScope(n int) (func(), error) {
 	}
 	oldFr, oldCtl, oldRetv, oldUser, oldLast := in.fr, in.ctl, in.retv, in.userRes, in.lastRet
 	oldSub, oldExp, oldCmd, oldBrk, oldInstr := in.subFail, in.noExp, in.curCmd, in.brk, in.instr
+	oldAborted, oldFailed, oldFixed := in.aborted, in.macroFailed, in.fixedExpr
 	in.fr, in.ctl, in.subFail, in.noExp = f, ctlNone, false, false
+	in.fixedExpr = false
 	return func() {
 		in.fr, in.ctl, in.retv, in.userRes, in.lastRet = oldFr, oldCtl, oldRetv, oldUser, oldLast
 		in.subFail, in.noExp, in.curCmd, in.brk, in.instr = oldSub, oldExp, oldCmd, oldBrk, oldInstr
+		in.aborted, in.macroFailed, in.fixedExpr = oldAborted, oldFailed, oldFixed
 	}, nil
 }
 

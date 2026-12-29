@@ -510,7 +510,7 @@ func (in *Interp) parseSpec(cmd, args string, list bool) *macroSpec {
 // when it has one; /edit also accepts any world in the interpreter's world
 // database. A client without either never rejects a name.
 func (in *Interp) worldKnown(cmd, name string) bool {
-	if wi, ok := in.Host.(WorldInfoHost); ok {
+	if wi, ok := in.base().(WorldInfoHost); ok {
 		return wi.WorldExists(name)
 	}
 	if cmd == "EDIT" {

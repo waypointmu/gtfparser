@@ -44,6 +44,24 @@ func (in *Interp) maxInstr() int64 {
 	return n
 }
 
+// countOutput counts one echoed line against Limits.MaxOutput. Past the limit
+// the line is dropped and the execution is aborted, with one warning.
+func (in *Interp) countOutput() bool {
+	m := in.limits.MaxOutput
+	if m <= 0 || in.nest == 0 {
+		return true
+	}
+	in.outLines++
+	if in.outLines <= m {
+		return true
+	}
+	if in.outLines == m+1 {
+		in.warn("output limit exceeded (%d lines).", m)
+	}
+	in.ctl = ctlExit
+	return false
+}
+
 // Interrupt asks the running script to stop (TF's Ctrl-C). It is safe to call
 // from any goroutine; the interpreter checks the flag between statements.
 func (in *Interp) Interrupt() { in.interrupted.Store(true) }

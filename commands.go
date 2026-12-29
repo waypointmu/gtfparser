@@ -2,6 +2,7 @@ package gtfparser
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -162,7 +163,10 @@ func cmdSet(in *Interp, args string) Value {
 		in.echo("% " + name + " not set globally")
 		return Int(0)
 	}
-	return Bool(in.setGlobal(name, Str(val)))
+	if !in.setGlobal(name, Str(val)) {
+		return Int(0)
+	}
+	return Int(1)
 }
 
 // cmdSetenv is /setenv: /set that also exports the variable, so commands
@@ -232,20 +236,36 @@ func cmdUnset(in *Interp, args string) Value {
 }
 
 func cmdTest(in *Interp, args string) Value {
-	v, err := in.evalExpr(args)
-	if err != nil {
-		in.warn("%v", err)
-		return Int(0)
-	}
+	v, _ := in.commandExpr(args)
 	return v
+}
+
+// commandExpr evaluates the expression of /test, /return or /result. A syntax
+// error gives 0 and the macro goes on; an error while evaluating gives 0 too,
+// but abandons the macro (aborted) if the expression was not built by
+// substitution, as in tf.
+func (in *Interp) commandExpr(args string) (v Value, aborted bool) {
+	fixed := in.fixedExpr
+	in.fixedExpr = false
+	parsed := in.parseExpr(args).err == nil
+	v, err := in.evalExpr(args)
+	if err == nil {
+		return v, false
+	}
+	in.warn("%v", err)
+	if fixed && parsed {
+		in.abort()
+		return Int(0), true
+	}
+	return Int(0), false
 }
 
 func cmdReturn(in *Interp, args string) Value {
 	in.retv = Int(0)
 	if strings.TrimSpace(args) != "" {
-		v, err := in.evalExpr(args)
-		if err != nil {
-			in.warn("%v", err)
+		v, aborted := in.commandExpr(args)
+		if aborted {
+			return v
 		}
 		in.retv = v
 	}
@@ -256,7 +276,7 @@ func cmdReturn(in *Interp, args string) Value {
 
 func cmdResult(in *Interp, args string) Value {
 	v := cmdReturn(in, args)
-	if !in.fr.asFunc {
+	if !in.fr.asFunc && !in.aborted {
 		in.echo(v.String())
 	}
 	return v
@@ -281,16 +301,28 @@ func cmdEval(in *Interp, args string) Value {
 		w, r := firstWord(args)
 		level, args = w[2:], r
 	}
+	return in.evalText(args, level == "0" || level == "off" || level == "literal")
+}
+
+// evalText is /eval and eval(): text run as a program of its own.
+func (in *Interp) evalText(args string, literal bool) Value {
+	if !in.enterLine() {
+		return Int(0)
+	}
 	old := in.noExp
 	defer func() { in.noExp = old }()
-	in.noExp = level == "0" || level == "off" || level == "literal"
-	in.pushFrame(in.fr.name, in.fr.text)
+	in.noExp = literal
+	in.pushFrame("", in.fr.text) // %0 is empty: the text is not a macro's
 	in.fr.words, in.fr.offs, in.fr.regs = in.fr.parent.words, in.fr.parent.offs, in.fr.parent.regs
 	in.fr.asFunc = in.fr.parent.asFunc
 	in.inEval++
 	res := in.execText(args)
 	in.inEval--
 	in.popFrame()
+	if in.aborted {
+		res = in.leaf(Int(0))
+	}
+	in.leaveLine()
 	// the eval is a scope of its own: /return ends it (not the macro around it) and a
 	// /break with no loop inside it does not reach a loop outside
 	switch in.ctl {
@@ -446,6 +478,11 @@ func (in *Interp) inLibDir(path string) bool {
 // with the next (whose leading blanks are dropped); lines starting with ';'
 // are comments.
 func (in *Interp) LoadFile(path string) error {
+	if m := in.limits.MaxLoadDeep; m > 0 && in.loadDepth >= m {
+		return fmt.Errorf("%s: too many nested loads (limit %d)", path, m)
+	}
+	in.loadDepth++
+	defer func() { in.loadDepth-- }()
 	f, err := in.fs().Open(path)
 	if err != nil {
 		return err
@@ -469,7 +506,7 @@ func (in *Interp) LoadFile(path string) error {
 	in.loadName, in.curCmd = path, ""
 	defer func() {
 		in.loadName, in.loadStart, in.loadLine, in.curCmd = oldName, oldStart, oldLine, oldCmd
-		in.ds().wd.pending = ""
+		in.ds().wd.pending, in.ds().wd.pendExt = "", nil
 	}()
 	lineNo, startNo, lastCmdLine := 0, 0, 0
 	newCmd := true
@@ -483,6 +520,12 @@ func (in *Interp) LoadFile(path string) error {
 			// ";;; -i<id>" before a world line: the id of the next world defined (see EnableWorldIDs)
 			if f := strings.Fields(l[len(worldIDMarker):]); len(f) > 0 && idUsable(strings.Trim(f[0], `"`)) {
 				in.ds().wd.pending = strings.Trim(f[0], `"`)
+			}
+		}
+		if strings.HasPrefix(l, worldExtMarker) {
+			e := &worldExt{}
+			if json.Unmarshal([]byte(l[len(worldExtMarker):]), e) == nil {
+				in.ds().wd.pendExt = e
 			}
 		}
 		if l != "" && (l[0] == ';' || l[0] == '#') {

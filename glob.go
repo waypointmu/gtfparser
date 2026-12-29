@@ -128,17 +128,10 @@ func splitUnescaped(s string, sep rune) []string {
 	return append(out, b.String())
 }
 
-// foldEq compares literal pattern characters, ignoring case. tf itself folds
-// with tolower() on bytes and so only folds A-Z; we fold other alphabets too,
-// the same way regexp patterns do (*москва* matches Москва). An ASCII
-// character only ever equals another ASCII character.
+// foldEq compares literal pattern characters, ignoring the case of A-Z only, as
+// tf does (it folds bytes with tolower): ÄPFEL does not match äpfel. A [set]
+// folds every letter in tf too (cmatch uses towlower).
 func foldEq(a, b rune) bool {
-	if a == b {
-		return true
-	}
-	if a >= 0x80 || b >= 0x80 {
-		return a >= 0x80 && b >= 0x80 && foldRune(a) == foldRune(b)
-	}
 	if 'A' <= a && a <= 'Z' {
 		a += 'a' - 'A'
 	}
@@ -147,6 +140,9 @@ func foldEq(a, b rune) bool {
 	}
 	return a == b
 }
+
+// globSpace is what bounds a {word}: tf's is_space, so a tab as well as a space.
+func globSpace(c rune) bool { return c == ' ' || c >= '\t' && c <= '\r' }
 
 func (t *gtok) inSet(r rune) bool {
 	in := false
@@ -239,7 +235,7 @@ func (g *gpat) matchEnd(ti int, s string, si int, k func(int) bool) bool {
 				return false
 			}
 			r, n := utf8.DecodeRuneInString(s[si:])
-			if g.word && r == ' ' {
+			if g.word && globSpace(r) {
 				return false
 			}
 			si += n
@@ -249,7 +245,7 @@ func (g *gpat) matchEnd(ti int, s string, si int, k func(int) bool) bool {
 				return false
 			}
 			r, n := utf8.DecodeRuneInString(s[si:])
-			if !t.inSet(r) {
+			if !t.inSet(r) || g.word && globSpace(r) {
 				return false
 			}
 			si += n
@@ -269,19 +265,19 @@ func (g *gpat) matchEnd(ti int, s string, si int, k func(int) bool) bool {
 					break
 				}
 				r, n := utf8.DecodeRuneInString(s[j:])
-				if g.word && r == ' ' {
+				if g.word && globSpace(r) {
 					return false
 				}
 				j += n
 			}
 			return false
 		case '{':
-			if si > 0 && s[si-1] != ' ' {
+			if si > 0 && !globSpace(rune(s[si-1])) {
 				return false
 			}
 			for _, a := range t.alts {
 				if a.matchEnd(0, s, si, func(e int) bool {
-					if e < len(s) && s[e] != ' ' {
+					if e < len(s) && !globSpace(rune(s[e])) {
 						return false
 					}
 					return g.matchEnd(ti+1, s, e, k)

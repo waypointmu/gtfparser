@@ -8,6 +8,7 @@ package gtfparser
 // SocketHost).
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
@@ -58,6 +59,7 @@ type worldDB struct {
 	unnamed int
 	ids     bool            // EnableWorldIDs: mint and save ids
 	pending string          // id from a ";;; -i<id>" line, for the next world defined
+	pendExt *worldExt       // from a ";;; -x<json>" line, likewise
 	noSend  map[string]bool // fold(name): view-only worlds (SetWorldNoSend); runtime only
 	// autoPaused: worlds whose automation is paused (SetWorldAutomationPaused), and how many sends
 	// that automation tried meanwhile; runtime only
@@ -237,8 +239,8 @@ func (in *Interp) worldInUse(name string) bool {
 			return true
 		}
 	}
-	if wh, ok := in.Host.(WorldHost); ok {
-		if _, listed := in.Host.(SocketHost); !listed {
+	if wh, ok := in.base().(WorldHost); ok {
+		if _, listed := in.base().(SocketHost); !listed {
 			return wh.Connected(name)
 		}
 	}
@@ -258,8 +260,10 @@ func (in *Interp) newWorld(name, typ, host, port, char, pass, mfile, flags, myho
 
 // worldExt is what a definition carries beyond TF's addworld() arguments.
 type worldExt struct {
-	ID, Link string
-	Opts     map[string]string
+	ID      string            `json:"-"`
+	Link    string            `json:"link,omitempty"`
+	Opts    map[string]string `json:"opts,omitempty"`
+	Charset string            `json:"charset,omitempty"`
 }
 
 func (in *Interp) newWorldExt(name, typ, host, port, char, pass, mfile, flags, myhost string, temp bool, ext *worldExt) *World {
@@ -274,6 +278,21 @@ func (in *Interp) newWorldExt(name, typ, host, port, char, pass, mfile, flags, m
 			ext = &e
 		}
 		db.pending = ""
+	}
+	if p := db.pendExt; p != nil {
+		if ext != nil {
+			p.ID = ext.ID
+			if ext.Link != "" {
+				p.Link = ext.Link
+			}
+			for k, v := range ext.Opts {
+				if p.Opts == nil {
+					p.Opts = map[string]string{}
+				}
+				p.Opts[k] = v
+			}
+		}
+		ext, db.pendExt = p, nil
 	}
 	if ext != nil && ext.ID != "" {
 		if !idUsable(ext.ID) {
@@ -351,6 +370,9 @@ func (in *Interp) newWorldExt(name, typ, host, port, char, pass, mfile, flags, m
 	}
 	w.Charset = in.globals["default_charset"].String()
 	if ext != nil {
+		if ext.Charset != "" {
+			w.Charset = ext.Charset
+		}
 		if ext.ID != "" && w.ID != "" && w.ID != ext.ID {
 			in.warn("world %s: id is immutable, keeping %s", w.Name, w.ID)
 		} else if ext.ID != "" {
@@ -687,7 +709,8 @@ const (
 	lwTable = 1 << iota
 	lwUnnamed
 	lwShort
-	lwIDs // write ";;; -i<id>" before each world (only /saveworld and WorldDefinitions)
+	lwIDs  // write ";;; -i<id>" before each world (only /saveworld and WorldDefinitions)
+	lwSave // write ";;; -x<json>" before a world with extras (likewise)
 )
 
 func (w *World) addworldLine() string {
@@ -734,6 +757,22 @@ func (w *World) addworldLine() string {
 	}
 	b.WriteString(")")
 	return b.String()
+}
+
+// extLine is the comment line that saves what addworld() cannot ("" = nothing).
+func (in *Interp) extLine(w *World) string {
+	e := worldExt{Link: w.Link, Opts: w.Opts}
+	if w.Charset != in.globals["default_charset"].String() {
+		e.Charset = w.Charset
+	}
+	if e.Link == "" && len(e.Opts) == 0 && e.Charset == "" {
+		return ""
+	}
+	b, err := json.Marshal(e)
+	if err != nil {
+		return ""
+	}
+	return worldExtMarker + string(b)
 }
 
 func (in *Interp) idFlag() int {
@@ -807,6 +846,11 @@ func (in *Interp) listWorlds(name, typ func(string) bool, out func(string), flag
 			}
 			out(fmt.Sprintf("%-*s %-*s %-*s %*s", wn, trunc(w.Name, wn), wt, trunc(w.Type, wt), wh, trunc(w.Host, wh), wp, trunc(w.Port, wp)))
 		default:
+			if flags&lwSave != 0 {
+				if l := in.extLine(w); l != "" {
+					out(l)
+				}
+			}
 			if flags&lwIDs != 0 && w.ID != "" && w != db.def {
 				out(worldIDMarker + w.ID)
 			}
@@ -923,14 +967,14 @@ func cmdSaveworld(in *Interp, args string) Value {
 	}
 	defer f.Close()
 	in.echo(fmt.Sprintf("%% %sing world definitions to %s", verb, name))
-	n := in.listWorlds(nil, nil, func(s string) { fmt.Fprintln(f, s) }, in.idFlag(), nil)
+	n := in.listWorlds(nil, nil, func(s string) { fmt.Fprintln(f, s) }, in.idFlag()|lwSave, nil)
 	return Int(int64(n))
 }
 
 // ---------------------------------------------------------------- world_info()
 
 func (in *Interp) sockets() []SocketInfo {
-	if sh, ok := in.Host.(SocketHost); ok {
+	if sh, ok := in.base().(SocketHost); ok {
 		ss := sh.Sockets()
 		db := &in.ds().wd
 		for i := range ss {
@@ -1047,7 +1091,7 @@ func validWorldField(f string) bool {
 // ---------------------------------------------------------------- connections
 
 func (in *Interp) worldHost() (WorldHost, bool) {
-	wh, ok := in.Host.(WorldHost)
+	wh, ok := in.base().(WorldHost)
 	return wh, ok
 }
 
@@ -1127,7 +1171,7 @@ func cmdConnect(in *Interp, args string) Value {
 	}
 	var err error
 	if co.Another {
-		ah, ok := in.Host.(AnotherHost)
+		ah, ok := in.base().(AnotherHost)
 		if !ok {
 			if w.Temp && !in.worldInUse(w.Name) {
 				in.nukeWorld(w)
@@ -1138,7 +1182,7 @@ func cmdConnect(in *Interp, args string) Value {
 			co.Quiet = true
 		}
 		err = ah.ConnectAnother(w.Name, co)
-	} else if ch, ok := in.Host.(ConnectHost); ok {
+	} else if ch, ok := in.base().(ConnectHost); ok {
 		if in.varOn("quiet") { // %quiet on makes every /connect quiet, as -q does (tf's quietflag)
 			co.Quiet = true
 		}
@@ -1164,7 +1208,7 @@ func cmdConnect(in *Interp, args string) Value {
 
 func cmdDc(in *Interp, args string) Value {
 	wh, hasWH := in.worldHost()
-	_, hasList := in.Host.(SocketHost)
+	_, hasList := in.base().(SocketHost)
 	disc := func(world string) bool {
 		var err error
 		ss := in.sockets()
@@ -1228,7 +1272,7 @@ func (in *Interp) sockLive(world string) bool {
 	if s, ok := in.sockOf(world); ok {
 		return s.State < SockDead
 	}
-	if _, ok := in.Host.(SocketHost); ok {
+	if _, ok := in.base().(SocketHost); ok {
 		return false
 	}
 	if wh, ok := in.worldHost(); ok {
@@ -1260,7 +1304,7 @@ func cmdFg(in *Interp, args string) Value {
 		}
 	}
 	wh, hasWH := in.worldHost()
-	_, hasList := in.Host.(SocketHost)
+	_, hasList := in.base().(SocketHost)
 	cur := ""
 	if hasWH {
 		cur = wh.ForegroundWorld()
@@ -1289,7 +1333,7 @@ func cmdFg(in *Interp, args string) Value {
 			return Int(2)
 		}
 		var err error
-		if fq, ok := in.Host.(FgHost); ok {
+		if fq, ok := in.base().(FgHost); ok {
 			err = fq.ForegroundQuiet(world, quiet)
 		} else if quiet {
 			return in.unsupported("/fg -q")
@@ -1566,7 +1610,7 @@ func fnIsOpenConnected(open bool) fn {
 			}
 			return Bool(s.State == SockConnected), nil
 		}
-		if _, ok := in.Host.(SocketHost); ok {
+		if _, ok := in.base().(SocketHost); ok {
 			return Int(0), nil
 		}
 		if wh, ok := in.worldHost(); ok {
@@ -1616,7 +1660,7 @@ func fnIdle(send bool) fn {
 	}
 	return func(in *Interp, a []Value) (Value, error) {
 		if !send && len(a) == 0 {
-			ih, ok := in.Host.(IdleHost)
+			ih, ok := in.base().(IdleHost)
 			if !ok {
 				in.unsupported(name)
 				return Int(0), nil
@@ -1626,7 +1670,7 @@ func fnIdle(send bool) fn {
 		w := in.sockArgWorld(a)
 		s, ok := in.sockOf(w)
 		if !ok {
-			if _, listed := in.Host.(SocketHost); !listed && w != "" {
+			if _, listed := in.base().(SocketHost); !listed && w != "" {
 				if _, has := in.worldHost(); has {
 					in.unsupported(name)
 				}
@@ -1842,7 +1886,7 @@ func (in *Interp) RenameWorld(old, newName string) (WorldInfo, error) {
 // temporary worlds excluded.
 func (in *Interp) WorldDefinitions() []string {
 	var out []string
-	in.listWorlds(nil, nil, func(s string) { out = append(out, s) }, in.idFlag(), nil)
+	in.listWorlds(nil, nil, func(s string) { out = append(out, s) }, in.idFlag()|lwSave, nil)
 	return out
 }
 

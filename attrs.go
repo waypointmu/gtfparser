@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Attr is a TinyFugue display attribute set: the same bit layout as the
@@ -606,6 +607,16 @@ func (c AttrCtx) DecodeAnsi(src string, start Attr, emul int, tabsize int) (out 
 	rs := []byte(src)
 	for i := 0; i < len(rs); i++ {
 		ch := rs[i]
+		if ch >= utf8.RuneSelf {
+			// a whole UTF-8 character is text, even when one of its bytes is 0x9b (CSI)
+			if _, n := utf8.DecodeRune(rs[i:]); n > 1 {
+				orig := len(dst.Text)
+				dst.Text += string(rs[i : i+n])
+				dst.setAttr(orig, &starting, attrs)
+				i += n - 1
+				continue
+			}
+		}
 		csi := emul >= EmulAnsiStrip && (ch == 0x9b || (ch == 0x1b && i+1 < len(rs) && rs[i+1] == '['))
 		if csi {
 			if ch == 0x1b {
@@ -720,12 +731,13 @@ func (c AttrCtx) DecodeAnsi(src string, start Attr, emul int, tabsize int) (out 
 			if ch == '\t' && tabsize > 0 {
 				dst.Text += strings.Repeat(" ", tabsize-len(dst.Text)%tabsize)
 			} else {
-				dst.Text += string(ch)
+				dst.Text += string([]byte{ch})
 			}
 			dst.setAttr(orig, &starting, attrs)
 		} else if ch == '\b' {
 			if len(dst.Text) > 0 {
-				dst.Text = dst.Text[:len(dst.Text)-1]
+				_, n := utf8.DecodeLastRuneInString(dst.Text)
+				dst.Text = dst.Text[:len(dst.Text)-n]
 				if dst.Chars != nil {
 					dst.Chars = dst.Chars[:len(dst.Text)+1]
 				}
@@ -809,6 +821,9 @@ func (in *Interp) echoAttr(s AttrString) {
 		if f.noOut {
 			return
 		}
+	}
+	if !in.countOutput() {
+		return
 	}
 	if h, ok := in.Host.(AttrEchoHost); ok {
 		h.EchoAttr(s)

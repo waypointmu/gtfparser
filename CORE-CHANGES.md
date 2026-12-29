@@ -9,6 +9,65 @@ mid-task.
 Format: `## vX.Y.Z (date) — summary`, then `Added` / `Changed` / `Fixed` /
 `Breaking` (and what a client must do).
 
+## Unreleased (2026-12-29) — script behaviour brought to TinyFugue's where gtfparser differed
+
+Breaking for scripts that relied on the old behaviour (each was checked against a running `tf`):
+
+- An empty statement sends an empty line to the world: `a%;%;b`, `%;a`, a macro with an empty body called as a
+  command or function (`/def x =`), `%;` just after `/then` or `/do` or before the `)` of `$(...)`, `/eval` with no
+  text. A trailing `%;` sends nothing. Empty trigger and hook bodies still do not run.
+- A malformed substitution, or a syntax error in `$[...]`, anywhere in a body (a branch not taken included) means
+  none of it runs; it used to run up to that statement.
+- An error while evaluating (`/test`, `/return`, `/result` with nothing substituted into them, an `/if` or
+  `/while` condition, inside `$(...)`) abandons the running macro; its caller goes on, and a call of it as a command
+  is false. A function call of an abandoned (or recursion-refused) macro abandons the calling macro too.
+- A command line (typed, a line of a file, `/eval`, a `/repeat` run) counts as one level of `%max_recur`, so a
+  typed command gets one macro level fewer. Triggers and hooks the client fires are unchanged.
+- `$(...)` runs in the macro's own scope: `/let`, `/set` of a local and `/shift` inside it change the macro's.
+- `%\` ends a statement like `%;`.
+- `%;` inside a string in `$[...]` or in an `/if`/`/while` condition no longer splits the statement.
+- `%{}` substitutes nothing; `%L1x` and `%P1x` are `%L1` / `%P1` followed by `x`.
+- Glob matching ignores the case of A-Z only: `*москва*` no longer matches `Москва`, `äpfel` no longer matches
+  `ÄPFEL` (`[...]` sets still fold every letter; `-mregexp` is unchanged and does fold them).
+- A tab, like a space, bounds a `{word}` in a glob.
+- A failed `regmatch()` clears `%P0`...
+- An `/if` with no branch taken, or a `/while` that never runs its body, leaves `%?` as it was (it set 0). A
+  list-form `/while` ends with its condition's status.
+- A successful `/set`, `/let` or `/setenv` command leaves `%?` as it was (it set 1); as functions they still
+  return 1.
+- `%0` is empty in text run by `/eval` or `eval()`.
+- "macro not defined" from `${name}` is not captured by `$(...)`.
+- `$name` without brackets, wherever substitution happens (macro, trigger and `/eval` text, string literals in a
+  `/test` line included), inserts the body of macro `name`; a missing one inserts nothing and is reported. It was
+  literal text. Write `$$` for a dollar sign: `/sh echo $$HOME`. The name runs to a blank, `}`, `$` or the end of
+  the statement, punctuation included.
+- An unknown command leaves `%?` as it was (it set 0), unless the `NOMACRO` hook runs something.
+- `/!test`, `/!result` and `/!return` are unknown commands, as in tf.
+- `/@name` where `name` is not a built-in rejects the whole body.
+- `/if (x) /endif`, `/else /endif` and `/while (x) /done` close the block; `/done` there used to swallow the rest
+  of the macro.
+- `/trigger` with no world considers no world's macros. Lines a client runs through triggers with no world are
+  unchanged.
+- `/trigger -h<EVENT> text` shows the text (to the screen, not to `$(...)`), unless a matching hook gags it.
+- `/quote` keeps quote characters in the source; only a source that starts with `"` ends at the next `"`, and
+  what follows is the suffix.
+- `cputime()` is the processor time used (-1 where it cannot be read), not the clock.
+
+## Unreleased (2026-12-28) — gmcp()/msdp() in the core, and six fixes
+
+Added:
+- `ProtocolHost` (`SendGMCP`, `SendMSDP`) backs `gmcp()` and `msdp()`; they are no longer placeholders.
+  A client without it still gets "not supported by this client" and 0.
+
+Fixed:
+- A `/break` outside any loop no longer stops every later line from running.
+- `Limits.MaxOutput` and `Limits.MaxLoadDeep` are now enforced (`MaxLoadDeep` defaults to 32).
+- Imported `TERM`, `MAIL`, `TZ`, `LANG` and other string settings are no longer replaced by defaults.
+- `decode_ansi()` keeps UTF-8 characters.
+- Capturing output (`$(...)`, pipes) no longer hides the client's other capabilities (`columns()` gave 80).
+- `/saveworld` and `WorldDefinitions()` keep a world's link, options and charset, in a `;;; -x{json}`
+  comment line before it. Clients that pick out one line per world must allow for it.
+
 ## Unreleased (2026-12-23) — host identity: /version format, %TFVERSION, /ver
 
 Changed (v0.2.2 and v0.2.3 carried earlier formats; use v0.2.4):
