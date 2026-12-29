@@ -61,6 +61,11 @@ conversion of an out-of-range value is undefined behavior in C. `char(n)` for n 
 returns the single byte n, as tf does (a lone byte above 127 is not valid UTF-8; judgement call).
 Tests: `testdata/deviations/strings`.
 
+## Wildcards ignore case in every alphabet
+
+`tf` folds only A-Z in glob patterns. gtfparser folds other alphabets too, as regexp matching does: `*москва*`
+matches `Москва` and `*rené*` matches `RENÉ`.
+
 ## Resource ceiling: `strrep`, `pad`, `replace`
 
 | Script | TinyFugue: | gtfparser: |

@@ -155,7 +155,7 @@ was then. Changing `%matching` later does not change existing macros.
 
 ## Pitfalls
 
-* **Globs ignore the case of A-Z; `=~` is not.** `"DOG" =/ "dog"` is true,
+* **Globs are case-insensitive; `=~` is not.** `"DOG" =/ "dog"` is true,
   `"DOG" =~ "dog"` is false.
 * **Globs are anchored, regexps are not.** `-t'orc'` (glob) matches only a line
   that is exactly `orc`. Write `-t'*orc*'` or use `-msubstr`.

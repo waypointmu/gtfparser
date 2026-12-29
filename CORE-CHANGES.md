@@ -27,8 +27,6 @@ Breaking for scripts that relied on the old behaviour (each was checked against 
 - `%\` ends a statement like `%;`.
 - `%;` inside a string in `$[...]` or in an `/if`/`/while` condition no longer splits the statement.
 - `%{}` substitutes nothing; `%L1x` and `%P1x` are `%L1` / `%P1` followed by `x`.
-- Glob matching ignores the case of A-Z only: `*москва*` no longer matches `Москва`, `äpfel` no longer matches
-  `ÄPFEL` (`[...]` sets still fold every letter; `-mregexp` is unchanged and does fold them).
 - A tab, like a space, bounds a `{word}` in a glob.
 - A failed `regmatch()` clears `%P0`...
 - An `/if` with no branch taken, or a `/while` that never runs its body, leaves `%?` as it was (it set 0). A
