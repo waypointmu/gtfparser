@@ -53,11 +53,7 @@ Breaking for scripts that relied on the old behaviour (each was checked against 
   what follows is the suffix.
 - `cputime()` is the processor time used (-1 where it cannot be read), not the clock.
 
-## Unreleased (2026-12-28) — gmcp()/msdp() in the core, and six fixes
-
-Added:
-- `ProtocolHost` (`SendGMCP`, `SendMSDP`) backs `gmcp()` and `msdp()`; they are no longer placeholders.
-  A client without it still gets "not supported by this client" and 0.
+## Unreleased (2026-12-28) — six fixes
 
 Fixed:
 - A `/break` outside any loop no longer stops every later line from running.
