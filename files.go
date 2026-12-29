@@ -10,9 +10,9 @@ import (
 // tfopen() and the logs and streams reopened from a saved state. Without an FS (or with the host's
 // own) they are opened as TinyFugue opens them, with its permissions and a real file offset.
 //
-// An FS must pass each Write on at once (a log is left open for hours, and a stream may be read
-// while it is written): Close may be the last call, not the first one that stores anything. A
-// writer with Sync() error or Flush() error has it called by tfflush().
+// A log is left open for hours and a stream may be read while it is written, so on another FS each
+// write opens the file for appending, writes and closes it: an FS that only stores on Close keeps
+// every line all the same, and needs nothing more than FS.
 
 // LogNamer is an FS with its own place for logs: the name /log opens for the name it was given.
 // The answer is what is shown, saved in the state and reopened.
@@ -33,7 +33,9 @@ func (in *Interp) hostFiles() bool {
 // openWrite opens a file for /log and tfopen(); perm is used on the host's files only.
 func (in *Interp) openWrite(name string, appendMode bool, perm os.FileMode) (io.WriteCloser, error) {
 	if !in.hostFiles() {
-		return in.fs().OpenFile(name, appendMode)
+		// open once now: it empties or makes the file, and a refusal is told to the caller
+		w := &eachWrite{in.fs(), name}
+		return w, w.put(appendMode, nil)
 	}
 	flag := os.O_WRONLY | os.O_CREATE | os.O_TRUNC
 	if appendMode {
@@ -41,6 +43,35 @@ func (in *Interp) openWrite(name string, appendMode bool, perm os.FileMode) (io.
 	}
 	return os.OpenFile(name, flag, perm)
 }
+
+// eachWrite is a file of another FS held open: nothing is left unstored between writes.
+type eachWrite struct {
+	fs   FS
+	name string
+}
+
+func (w *eachWrite) put(appendMode bool, p []byte) error {
+	f, err := w.fs.OpenFile(w.name, appendMode)
+	if err != nil {
+		return err
+	}
+	if len(p) > 0 {
+		if _, err := f.Write(p); err != nil {
+			f.Close()
+			return err
+		}
+	}
+	return f.Close()
+}
+
+func (w *eachWrite) Write(p []byte) (int, error) {
+	if err := w.put(true, p); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+func (w *eachWrite) Close() error { return nil }
 
 // openRead opens a file for tfopen(); a folder is refused.
 func (in *Interp) openRead(name string) (io.ReadCloser, error) {
@@ -82,20 +113,6 @@ func (c *countedWriter) Write(p []byte) (int, error) {
 	n, err := c.WriteCloser.Write(p)
 	c.n += int64(n)
 	return n, err
-}
-
-func flushFile(w io.Writer) {
-	if c, ok := w.(*countedWriter); ok {
-		w = c.WriteCloser
-	}
-	switch f := w.(type) {
-	case interface{ Sync() error }:
-		if _, host := f.(*os.File); !host { // the host's files are written at once already
-			_ = f.Sync()
-		}
-	case interface{ Flush() error }:
-		_ = f.Flush()
-	}
 }
 
 // reopenRead opens a saved read stream again, at where it was.

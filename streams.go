@@ -258,9 +258,6 @@ func (in *Interp) streamWrite(st *stream, text string) Value {
 	}
 	// embedded newlines become spaces, as in tfio.c's fileputs()
 	io.WriteString(st.w, strings.ReplaceAll(text, "\n", " ")+"\n")
-	if st.autoflush {
-		flushFile(st.w)
-	}
 	return Int(1)
 }
 
@@ -381,9 +378,6 @@ func fnTfflush(in *Interp, a []Value) (Value, error) {
 		if std == 0 {
 			st.autoflush = on
 		}
-	}
-	if std == 0 && st.w != nil {
-		flushFile(st.w)
 	}
 	return Int(1), nil
 }

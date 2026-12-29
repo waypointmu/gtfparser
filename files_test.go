@@ -14,12 +14,21 @@ import (
 // memFS is a file system that is not the host's: nothing it holds exists outside it.
 type memFS map[string]*bytes.Buffer
 
+// memWriter stores nothing until it is closed, as the web client's writer does.
 type memWriter struct {
-	b *bytes.Buffer
+	bytes.Buffer
+	m          memFS
+	name       string
+	appendMode bool
 }
 
-func (w memWriter) Write(p []byte) (int, error) { return w.b.Write(p) }
-func (w memWriter) Close() error                { return nil }
+func (w *memWriter) Close() error {
+	if w.m[w.name] == nil || !w.appendMode {
+		w.m[w.name] = &bytes.Buffer{}
+	}
+	w.m[w.name].Write(w.Bytes())
+	return nil
+}
 
 func (m memFS) Open(name string) (io.ReadCloser, error) {
 	b, ok := m[name]
@@ -30,10 +39,7 @@ func (m memFS) Open(name string) (io.ReadCloser, error) {
 }
 
 func (m memFS) OpenFile(name string, appendMode bool) (io.WriteCloser, error) {
-	if m[name] == nil || !appendMode {
-		m[name] = &bytes.Buffer{}
-	}
-	return memWriter{b: m[name]}, nil
+	return &memWriter{m: m, name: name, appendMode: appendMode}, nil
 }
 
 func (m memFS) Stat(name string) (os.FileInfo, error) {
@@ -57,8 +63,10 @@ func TestFilesThroughFS(t *testing.T) {
 	t.Chdir(dir)
 	for _, l := range []string{
 		`/log a.log`,
+		`/echo logged`,
 		`/test (w := tfopen("out", "w")), tfwrite(w, "hello"), tfflush(w), tfclose(w)`,
 		`/test (a := tfopen("out", "a")), tfwrite(a, "again"), tfclose(a)`,
+		`/test (l := tfopen("live", "w")), tfwrite(l, "seen"), (q := tfopen("live", "r")), tfread(q, got), fwrite("check", got), tfclose(q), tfclose(l)`,
 		`/test (r := tfopen("in", "r")), tfread(r, line), tfread(r, line), tfclose(r)`,
 		`/test (w2 := tfopen("copy", "w")), tfwrite(w2, line), tfclose(w2)`,
 		`/log OFF`,
@@ -71,6 +79,9 @@ func TestFilesThroughFS(t *testing.T) {
 	}
 	if got := m["copy"]; got == nil || strings.TrimSpace(got.String()) != "two" {
 		t.Errorf("copy: %v", got)
+	}
+	if got := m["check"]; got == nil || strings.TrimSpace(got.String()) != "seen" {
+		t.Errorf("a stream still open for writing was not readable: %v", got)
 	}
 	if _, ok := m["logs/a.log"]; !ok {
 		t.Errorf("no log under the FS's name: %v", m)
