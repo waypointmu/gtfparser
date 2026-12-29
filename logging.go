@@ -6,13 +6,14 @@ package gtfparser
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"strings"
 )
 
 type logFile struct {
 	name string
-	f    *os.File
+	f    io.WriteCloser
 }
 
 type logState struct{ n int } // number of open logs (nlog())
@@ -264,10 +265,13 @@ func cmdLog(in *Interp, args string) Value {
 	} else {
 		name = in.expandTilde(rest)
 	}
+	if ln, ok := in.fs().(LogNamer); ok {
+		name = ln.LogName(name)
+	}
 	if !in.allow(OpFileWrite, "/log", name) {
 		return Int(0)
 	}
-	f, err := os.OpenFile(name, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := in.openWrite(name, true, 0o644)
 	if err != nil {
 		in.warn("/log: %s: %v", name, errText(err))
 		return Int(0)

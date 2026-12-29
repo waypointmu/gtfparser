@@ -17,7 +17,7 @@ import (
 // (files r/w/a, queues q, pipes p/P) and the letter handles i, o, e and a.
 
 type stream struct {
-	f         *os.File // file or pipe (reading end); nil for a queue
+	f         io.Closer // the file; nil for a queue or a pipe
 	r         *bufio.Reader
 	w         io.Writer // where tfwrite goes (files, P pipes)
 	canRead   bool
@@ -92,29 +92,20 @@ func (in *Interp) openStream(name, mode string) (*stream, error) {
 	if !in.allow(op, "tfopen()", name) {
 		return nil, syscall.EPERM
 	}
-	var f *os.File
-	var err error
-	switch mode[0] {
-	case 'w':
-		f, err = os.Create(name)
-	case 'a':
-		f, err = os.OpenFile(name, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o666)
-	default:
-		f, err = os.Open(name)
-	}
-	if err != nil {
-		return nil, err
-	}
-	if fi, e := f.Stat(); e == nil && fi.IsDir() {
-		f.Close()
-		return nil, syscall.EISDIR
-	}
-	st.f = f
 	if mode[0] == 'r' {
-		st.canRead = true
-		st.r = bufio.NewReader(f)
+		f, err := in.openRead(name)
+		if err != nil {
+			return nil, err
+		}
+		c := &countedReader{ReadCloser: f}
+		st.f, st.canRead, st.r = c, true, bufio.NewReader(c)
 	} else {
-		st.canWrite, st.w = true, f
+		f, err := in.openWrite(name, mode[0] == 'a', 0o666)
+		if err != nil {
+			return nil, err
+		}
+		c := &countedWriter{WriteCloser: f}
+		st.f, st.canWrite, st.w = c, true, c
 	}
 	return st, nil
 }
@@ -267,6 +258,9 @@ func (in *Interp) streamWrite(st *stream, text string) Value {
 	}
 	// embedded newlines become spaces, as in tfio.c's fileputs()
 	io.WriteString(st.w, strings.ReplaceAll(text, "\n", " ")+"\n")
+	if st.autoflush {
+		flushFile(st.w)
+	}
 	return Int(1)
 }
 
@@ -387,6 +381,9 @@ func fnTfflush(in *Interp, a []Value) (Value, error) {
 		if std == 0 {
 			st.autoflush = on
 		}
+	}
+	if std == 0 && st.w != nil {
+		flushFile(st.w)
 	}
 	return Int(1), nil
 }

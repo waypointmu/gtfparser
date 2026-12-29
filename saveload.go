@@ -4,6 +4,7 @@ package gtfparser
 
 import (
 	"fmt"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -159,7 +160,11 @@ func cmdListstreams(in *Interp, args string) Value {
 		}
 		mode := st.mode
 		if st.f != nil && st.canWrite {
-			mode = streamModeChar(st.f, true)
+			if f, ok := st.f.(*countedWriter); ok {
+				if host, ok := f.WriteCloser.(*os.File); ok {
+					mode = streamModeChar(host, true)
+				}
+			}
 		}
 		in.echo(fmt.Sprintf("%6d   %c   %3s  %s", n, mode, flush, st.name))
 	}

@@ -10,8 +10,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -792,7 +790,7 @@ func secApplyHistory(in *Interp, ld *stLoad) {
 func (in *Interp) reopenLogs(ld *stLoad) {
 	d := in.ds()
 	for _, ls := range ld.hist.logs {
-		f, err := os.OpenFile(ls.name, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		f, err := in.openWrite(ls.name, true, 0o644)
 		if err != nil {
 			in.Warn(fmt.Sprintf("state: cannot reopen log %s: %v", ls.name, errText(err)))
 			continue
@@ -927,14 +925,12 @@ func secSaveStreams(in *Interp, c *saveCtx) any {
 				continue
 			}
 			if st.mode != 'a' { // an append stream always writes at the end
-				off, err := st.f.Seek(0, io.SeekCurrent)
-				if err != nil {
-					continue
+				switch c := st.f.(type) {
+				case *countedReader:
+					ss.Offset = c.n - int64(st.r.Buffered())
+				case *countedWriter:
+					ss.Offset = c.n
 				}
-				if st.r != nil {
-					off -= int64(st.r.Buffered())
-				}
-				ss.Offset = off
 			}
 		}
 		s.Streams = append(s.Streams, ss)
@@ -980,29 +976,15 @@ func secApplyStreams(in *Interp, ld *stLoad) {
 				st.lines = append(st.lines, string(l))
 			}
 		case 'r':
-			f, err := os.Open(st.name)
+			f, err := in.reopenRead(st.name, ss.Offset)
 			if err != nil {
-				continue
-			}
-			if _, err := f.Seek(ss.Offset, io.SeekStart); err != nil {
-				f.Close()
 				continue
 			}
 			st.f, st.canRead, st.r = f, true, bufio.NewReader(f)
 		case 'w', 'a':
-			flag := os.O_WRONLY // 'w': the file exists and keeps its content; writing resumes where it was
-			if st.mode == 'a' {
-				flag = os.O_APPEND | os.O_CREATE | os.O_WRONLY
-			}
-			f, err := os.OpenFile(st.name, flag, 0o666)
+			f, err := in.reopenWrite(st.name, st.mode, ss.Offset)
 			if err != nil {
 				continue
-			}
-			if st.mode == 'w' {
-				if _, err := f.Seek(ss.Offset, io.SeekStart); err != nil {
-					f.Close()
-					continue
-				}
 			}
 			st.f, st.canWrite, st.w = f, true, f
 		}
