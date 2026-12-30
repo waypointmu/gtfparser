@@ -58,7 +58,7 @@ Tests: `testdata/deviations/int64`, `TestDeliberateDeviations`.
 
 Why: tf maps single bytes through the C library, which corrupts multibyte text; the real-to-integer
 conversion of an out-of-range value is undefined behavior in C. `char(n)` for n below 256 still
-returns the single byte n, as tf does (a lone byte above 127 is not valid UTF-8; judgement call).
+returns the single byte n, as tf does (a lone byte above 127 is not valid UTF-8).
 Tests: `testdata/deviations/strings`.
 
 ## Wildcards ignore case in every alphabet

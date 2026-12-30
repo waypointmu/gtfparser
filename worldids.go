@@ -203,7 +203,7 @@ func (in *Interp) hostSend(world, text string) bool {
 // macro they call) tries to send is not sent, quietly: only AutomationSuppressed counts it. A line
 // typed by the player, and the aliases it runs, still go out, and display effects (gag, hilite,
 // substitution) are not affected. A host pauses a world whose session another client controls
-// (docs/design 38, section 3) and resumes it when control returns. The mark is runtime state: it
+// and resumes it when control returns. The mark is runtime state: it
 // follows a rename, is dropped when the world is deleted, and is not saved. Resuming resets the
 // count.
 func (in *Interp) SetWorldAutomationPaused(name string, on bool) {

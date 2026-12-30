@@ -488,7 +488,7 @@ on success, 1 on `No script loaded`, `No such function` or a Lua error.
 % Engine: waypointmu 0.4.6, gtfparser v0.2.4.
 ```
 
-**Status:** library macro. See [Known differences](FINDINGS.md) for the `/version` text.
+**Status:** library macro. See [Known differences](Known-Differences.md) for the `/version` text.
 
 ---
 

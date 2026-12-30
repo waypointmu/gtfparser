@@ -29,8 +29,7 @@ def wiki_name(rel):
         if parts[0] == folder:
             if len(parts) == 2 and parts[1] == 'README':
                 return {'language': 'Language-Guide', 'reference': 'Built-in-Reference', 'engine': 'Engine-Notes'}[folder]
-            tail = ['Known-Differences' if x == 'FINDINGS' else x for x in parts[1:]]
-            return prefix + '-' + '-'.join(tail)
+            return prefix + '-' + '-'.join(parts[1:])
     n = '-'.join(parts)
     return n[:1].upper() + n[1:]
 
@@ -81,7 +80,7 @@ def sidebar(pages):
         for r in rels:
             if r.endswith('/README'):
                 continue
-            label = r.split('/', 1)[1].replace('FINDINGS', 'Known differences').replace('-', ' ')
+            label = r.split('/', 1)[1].replace('-', ' ')
             lines.append(f'- [{label}]({names[r]})')
     lines += ['', '[Source on GitHub](https://github.com/' + REPO + ')']
     return '\n'.join(lines) + '\n'

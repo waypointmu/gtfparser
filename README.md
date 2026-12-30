@@ -7,7 +7,8 @@ desktop app, a relay daemon, a test rig.
 
 It runs TinyFugue's own library (`stdlib.tf` and friends) unmodified, and is checked line by line
 against the real `tf` binary. It is the shared core of the
-[GoTinyFugue (gtf)](https://github.com/itsnotyoutoday/gtf) terminal client and of SquatClient.
+[GoTinyFugue (gtf)](https://github.com/itsnotyoutoday/gtf) terminal client and of the WaypointMU
+clients.
 
     go get github.com/waypointmu/gtfparser
 
@@ -179,6 +180,8 @@ GTF_TF_LIB=$TF_LIB go test .
 | `.` (package `gtfparser`) | the interpreter and runtime |
 | `github.com/waypointmu/go-pcre` | PCRE2-compatible regexp engine, a separate MIT module |
 | `cmd/gtfrun` | batch runner used by the differential tests |
+| `cmd/gtfdoc` | generates `docs/reference/Status.md` |
+| `docs/` | guides, language and built-in reference (published as the wiki) |
 | `scripts/`, `testdata/` | differential harness, corpus, benchmarks |
 
 Every example above runs in the test suite (`easy_test.go`,

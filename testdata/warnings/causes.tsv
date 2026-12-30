@@ -1,5 +1,5 @@
 # key-regex	cause	priority (1 = most likely to be hit by a real script/user, 4 = rare)
-# first matching row wins; used by warncheck.py --update-known (reasons) and scripts/warn_baseline.py (BASELINE.md)
+# first matching row wins; used by warncheck.py --update-known (reasons)
 ^command\.(305|306|307|308|309)$	/version text is the client's (a client registers its own /version; the engine has no version banner of tf's build)	4
 ^socket\.1394$	/connect is a client feature: the engine answers "not supported by this client" (documented client-registered form)	4
 ^(help\.102|squat\.(1706|1901|1918|1975|2013))$	/help and the squat bridge commands belong to the client; unregistered they answer "not supported by this client"	4

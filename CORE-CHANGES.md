@@ -90,7 +90,7 @@ Added (inert until a client calls it):
 - `Interp.SetWorldAutomationPaused(name, on)`, `WorldAutomationPaused(name)`, `AutomationSuppressed(name)`. While
   a world is paused, a line that a trigger, a hook or a timer (/repeat, /quote), or a macro they call, tries to
   send is held back quietly (counted, no warning). Typed lines and the aliases they run still go out; gag, hilite
-  and substitution are not affected. For a client whose session another client controls (design doc 38, section 3).
+  and substitution are not affected. For a client whose session another client controls.
   Runtime state: follows a rename, dropped on delete, not saved.
 
 ## Unreleased (2026-12-19) — /repeat -w sends to its world, VARCHANGE, WatchAllVars
@@ -190,7 +190,7 @@ No behaviour changes for clients that set no hook.
 ## v0.0.17 (2026-12-03) — panel hook events for WaypointMU clients
 
 ### core: optional hook events PANEL_FOCUS, PANEL_OPEN, PANEL_CLOSE and PANEL_ATTENTION
-Four optional hook events for the window system (waypointmu docs/design/19, section 7.5), off until
+Four optional hook events for the window system, off until
 the client calls `EnableHookEvents`: `PANEL_FOCUS` (args: panel, previous), `PANEL_OPEN` and
 `PANEL_CLOSE` (args: panel, by — `user` or `script`), `PANEL_ATTENTION` (args: panel, level).
 `hookTable` entries (alphabetical, after OPTION102), documented in `docs/engine/hooks.md`, tested by
@@ -262,8 +262,8 @@ GUI): `/restrict` is one global level, so locking out the peer locked out the ow
 opaque string the host chooses; each gets its own level, code run under it is restricted, and what it
 defines (macros, triggers, hooks, key bindings, `/repeat` and `/quote` processes, streams) keeps the
 tag and runs restricted later, whatever starts it. Strictest of the global level, the running
-macro's origin and the callers' origins wins; nothing can loosen it. Full semantics, the audit of
-every guarded operation and the decisions left to the host: `docs/engine/origins.md`.
+macro's origin and the callers' origins wins; nothing can loosen it. Full semantics, every
+guarded operation and the decisions left to the host: `docs/engine/origins.md`.
 tf has no such thing, so a script that uses no origin behaves exactly as before (same output, same
 saved state, same speed within noise).
 
@@ -484,8 +484,7 @@ Fixed
 Added
 - Native `/_echo`, `/true`, `/false` and `/:` (tf defines them as stdlib macros); `/echo` was already native.
 - `diag_test.go`: pins the most common messages without needing real tf.
-- `scripts/warncheck.py` reads gtfparser's stdout `% ` lines too; `warn_baseline.py` and
-  `BASELINE.md` regenerated; `known.tsv` lists only genuine remaining differences.
+- `scripts/warncheck.py` reads gtfparser's stdout `% ` lines too; `known.tsv` lists only genuine remaining differences.
 
 ## v0.0.6 (2026-11-14) — tf compatibility pass, license, diagnostics
 
@@ -730,8 +729,8 @@ Added
   implementations outside the package can print, warn, send and check
   privileges.
 
-Terminal, input and status (from the terminal builtins work; docs in
-`docs/engine/terminal-builtins.md` and `terminal-hooks.md`)
+Terminal, input and status (docs in
+`docs/engine/terminal-builtins.md`)
 - Input buffer (`in.Input()`, `TypeText`, `SubmitInput`, input history with
   `^old^new` substitution) and the whole `kb*()` function family and `/input`.
 - `/dokey` with every documented name; editing operations run in core, display

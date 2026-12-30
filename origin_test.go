@@ -26,7 +26,7 @@ func warned(h *stHost, sub string) bool {
 
 // Every command and function that reaches the shell, the file system or the
 // network, with the lowest /restrict level that must refuse it. The table is
-// the audit listed in docs/engine/origins.md.
+// the list in docs/engine/origins.md.
 var auditOps = []struct {
 	name   string
 	level  int    // lowest restriction level that refuses it
@@ -492,8 +492,8 @@ func TestOriginStateRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(b1.Bytes(), b2.Bytes()) {
-		os.WriteFile("/private/tmp/claude-501/-Users-rock-mush/67b79c2b-ca3c-41e1-9ae4-177603d4bb02/scratchpad/b1", b1.Bytes(), 0o644)
-		os.WriteFile("/private/tmp/claude-501/-Users-rock-mush/67b79c2b-ca3c-41e1-9ae4-177603d4bb02/scratchpad/b2", b2.Bytes(), 0o644)
+		os.WriteFile(filepath.Join(dir, "b1"), b1.Bytes(), 0o644)
+		os.WriteFile(filepath.Join(dir, "b2"), b2.Bytes(), 0o644)
 		t.Fatalf("save/load/save differs: diff %s/b1 %s/b2", dir, dir)
 	}
 	in2.Exec("/theirs")

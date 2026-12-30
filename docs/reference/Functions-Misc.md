@@ -147,7 +147,7 @@ id:string string int decimal id:string
 int decimal string id:
 ```
 
-**Gotchas:** a value read from a variable is a string until used as a number. `whatis(time())` and `whatis(mktime(...))` are `atime`; `whatis(sidle())` and `idle()` are durations (see [Known differences](FINDINGS.md) for the type name the engine gives them).
+**Gotchas:** a value read from a variable is a string until used as a number. `whatis(time())` and `whatis(mktime(...))` are `atime`; `whatis(sidle())` and `idle()` are durations (see [Known differences](Known-Differences.md) for the type name the engine gives them).
 
 **Status:** see [Status](Status.md).
 

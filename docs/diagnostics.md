@@ -136,9 +136,6 @@ delete its rows (or regenerate with `--update-known`, which writes every current
 reason from `testdata/warnings/causes.tsv`). `internal/warncatalog` has a Go test (no tf needed)
 that checks the catalog and the allowlist parse and are consistent with the case files.
 
-`scripts/warn_baseline.py RESULT.json` renders `testdata/warnings/BASELINE.md`, the current gap
-grouped by root cause and priority.
-
 ## Caveats
 
 * gtfparser's `% ` lines are collected from both stdout and stderr (informational output such as

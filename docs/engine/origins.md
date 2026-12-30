@@ -118,7 +118,7 @@ into the owner's). The section is omitted when empty, so states of sessions
 that never used origins are byte-identical to before. `LoadState` merges levels
 by maximum (a load never lowers a level, like `/restrict`).
 
-## What is guarded (the audit)
+## What is guarded
 
 Everything that reaches the shell, the file system or the network consults the
 effective level. `origin_test.go` (`TestOriginAudit`) runs each row under a

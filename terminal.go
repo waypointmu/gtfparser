@@ -5,10 +5,8 @@ package gtfparser
 // (keystrokes, "more" counters, server echo state) and draws from it (input
 // buffer, status rows, events).
 //
-// The Interp struct lives in interp.go, so the per-interpreter state kept here
-// hangs off a weak-keyed registry instead of a field. It is released when the
-// Interp is garbage collected (or by ReleaseTerminal). The integrator may
-// replace ts() with a plain field; see docs/terminal-hooks.md.
+// The per-interpreter state kept here hangs off a weak-keyed registry. It is
+// released when the Interp is garbage collected (or by ReleaseTerminal).
 
 import (
 	"fmt"
@@ -167,9 +165,7 @@ func (in *Interp) hasNotifier() bool {
 // of TF's special variables are watched, plus the status line's variable
 // fields and anything passed to WatchVar. Changes are detected when the
 // interpreter next enters one of the terminal entry points (KeyPressed,
-// StatusRows, the kb* functions, ...) or when the client calls PollVars; for
-// immediate notification apply the one-line setGlobal patch in
-// docs/terminal-hooks.md, which makes setGlobal call varChanged directly.
+// StatusRows, the kb* functions, ...) or when the client calls PollVars.
 func (in *Interp) OnVarChange(fn func(name, old, new string)) {
 	s := in.ts()
 	s.varHooks = append(s.varHooks, fn)
@@ -248,8 +244,8 @@ func (in *Interp) PollVars() {
 	}
 }
 
-// varChanged is what setGlobal calls after assigning a variable (see
-// docs/terminal-hooks.md); PollVars calls it for changes it detects.
+// varChanged reports one variable change to the hooks; PollVars calls it for
+// the changes it detects.
 func (in *Interp) varChanged(name, old, new string) {
 	s := in.ts()
 	if s.snap == nil {

@@ -27,8 +27,6 @@ dropped automatically when the `Interp` is garbage collected, or explicitly with
 `in.ReleaseTerminal()`. No terminal state is shared between interpreters.
 Closures a client stores in that state (`OnVarChange`, `InputBuffer.OnChange`)
 must not capture the `Interp` strongly if you rely on the automatic release.
-An integrator who prefers a plain field can replace `ts()` with
-`return in.term` (see `terminal-hooks.md`).
 
 ## Input buffer
 
@@ -110,7 +108,7 @@ library's (`DokeyNames()`):
 | PAUSE | core: pauses the display's `MoreState`, runs the `MORE` hook, `dokey` event; returns 0 if already paused |
 | FLUSH | core: clears the more counters/pause, `dokey` event |
 | PAGE PAGEBACK HPAGE HPAGEBACK LINE LINEBACK PGUP PGDN | `morescroll()` by `winlines()` (and halves, lines) times the count; PGUP/PGDN are page back/forward as in the library, not half pages as the doc table says |
-| SOCKETB SOCKETF | `/fg -c<-n|n>` (needs the world engineer's `/fg`; fails loudly otherwise) |
+| SOCKETB SOCKETF | `/fg -c<-n|n>` (needs `/fg`; fails loudly otherwise) |
 | REDRAW CLEAR REFRESH SELFLUSH | `Notifier` event `dokey` with the upper-case name; without a `Notifier` the command fails loudly. REFRESH returns the cursor. |
 
 ## Status line
@@ -219,7 +217,7 @@ Without a `Notifier` all three fail loudly.
 | `status` | `fields,row` / var name / `@more` | redraw the status area |
 | `more` | `scroll,n` / `off` | paging state changed |
 | `prompt` | world, text | prompt changed |
-| `var` | name, old, new | a watched variable changed (see `terminal-hooks.md`) |
+| `var` | name, old, new | a watched variable changed (see *Variable-change hook*) |
 
 Optional host interfaces (all in `terminal.go`, besides the existing
 `Notifier`, `KeyHost`, `TermHost`, `WorldHost`): `MoreHost`, `WindowHost`,
@@ -228,8 +226,7 @@ Optional host interfaces (all in `terminal.go`, besides the existing
 ## Variable-change hook
 
 `in.OnVarChange(func(name, old, new string))`, `in.WatchVar(name)`,
-`in.PollVars()`. Without the one-line `setGlobal` patch in
-`terminal-hooks.md` changes are detected at the next terminal entry point
+`in.PollVars()`. Changes are detected at the next terminal entry point
 (`KeyPressed`, `StatusRows`, the `kb*()` functions, `/dokey`, ...) or `PollVars`.
 
 ## Not matched / not done

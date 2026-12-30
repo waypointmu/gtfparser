@@ -527,8 +527,7 @@ func cmdRenameworld(in *Interp, args string) Value {
 }
 
 // renameWorldRecord renames w (already validated), keeping its connection, history and macros.
-// TODO(plan section 3): per-world state is still keyed by name; stable world ids
-// (a design doc first) would replace moveWorldState/dropWorldTermState with id keys.
+// Per-world state is keyed by name, which is why a rename has to move it.
 
 // moveWorldState re-keys everything the engine holds per world from was to newn:
 // world-restricted macros, triggers and hooks, procs, and terminal state.
